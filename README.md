@@ -9,6 +9,15 @@ A full-stack web app for splitting shared expenses in IIT-R hostel life—a clea
 - **Database:** MySQL
 - Or any other techstack that you may be comfortable with
 
+## My Proposed Implementation Approach
+
+I plan to build a responsive expense-sharing application for IIT Roorkee hostel students using React, Vite and Tailwind CSS for the frontend, with Supabase Authentication and PostgreSQL for data storage.
+
+The application will support hostel groups, expense tracking, equal/exact/percentage splits, live balances and settlement recording. Amounts will be calculated in integer paise to avoid rounding errors.
+
+I will implement the project incrementally, starting with authentication and group management, followed by expense splitting, debt simplification, testing and deployment. I will use meaningful commits and test each major feature before submitting it for review.
+
+
 ## 4-Week Roadmap (Learn + Build)
 - **Week 1 — Web & Database Basics:** Learn the stack, design the 4 core tables (`users`, `groups`, `expenses`, `splits`), and build basic login/signup + creating a group saved to the database.
 - **Week 2 — Expense Tracking (Core MVP):** Build the "Add Expense" form supporting Equal, Exact, and Percentage splits (storing amounts in integer paise to avoid rounding errors), plus group expense history and edit/delete.
