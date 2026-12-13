@@ -9,7 +9,7 @@ A full-stack web app for splitting shared expenses in IIT-R hostel life—a clea
 - **Database:** PostgreSQL hosted on Supabase
 
 ## 4-Week Roadmap (Learn + Build)
-- **Week 1 — Web & Database Basics:** Learn the stack, design the 4 core tables (`users`, `groups`, `expenses`, `splits`), and build basic login/signup + creating a group saved to the database.
+- **Week 1 — Web & Database Basics:** Learn the stack, design the 4 core tables (`users`, `Groups`, `expenses`, `splits`), and build basic login/signup + creating a group saved to the database.
 - **Week 2 — Expense Tracking (Core MVP):** Build the "Add Expense" form supporting Equal, Exact, and Percentage splits (storing amounts in integer paise to avoid rounding errors), plus group expense history and edit/delete.
 - **Week 3 — Settle-Up Plan & UI:** Implement the Settle-Up logic that reduces group debts into the fewest possible transfers, add a "Record Settlement" button, and build a clean, mobile-friendly UI.
 - **Week 4 — Testing, Stretch & Demo:** Test with 3–4 friends on real hostel/trip bills, fix edge cases, deploy live, and record a 2-minute demo video. *(Optional stretch: UPI payment links or CSV export.)*
