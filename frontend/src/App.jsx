@@ -1,9 +1,9 @@
 import { useState, useEffect } from "react";
+import ExpenseSection from "./components/ExpenseSection";
 
 const API_URL = "http://127.0.0.1:8000";
 
 export default function App() {
-  // Load saved user from browser storage so page refreshes keep you logged in
   const [user, setUser] = useState(() => {
     const saved = localStorage.getItem("expense_splitter_user");
     return saved ? JSON.parse(saved) : null;
@@ -23,11 +23,27 @@ export default function App() {
   const [groupName, setGroupName] = useState("");
   const [creatingGroup, setCreatingGroup] = useState(false);
 
+  // Selected Group Workspace state
+  const [selectedGroup, setSelectedGroup] = useState(null);
+  const [members, setMembers] = useState([]);
+  const [memberEmail, setMemberEmail] = useState("");
+  const [memberError, setMemberError] = useState("");
+  const [memberSuccess, setMemberSuccess] = useState("");
+  const [addingMember, setAddingMember] = useState(false);
+
   useEffect(() => {
     if (user) {
       fetchGroups(user.user_id);
     }
   }, [user]);
+
+  useEffect(() => {
+    if (selectedGroup) {
+      fetchMembers(selectedGroup.id);
+      setMemberError("");
+      setMemberSuccess("");
+    }
+  }, [selectedGroup]);
 
   async function handleAuth(e) {
     e.preventDefault();
@@ -63,6 +79,8 @@ export default function App() {
     localStorage.removeItem("expense_splitter_user");
     setUser(null);
     setGroups([]);
+    setSelectedGroup(null);
+    setMembers([]);
   }
 
   async function fetchGroups(userId) {
@@ -95,6 +113,42 @@ export default function App() {
       console.error("Failed to create group:", err);
     } finally {
       setCreatingGroup(false);
+    }
+  }
+
+  async function fetchMembers(groupId) {
+    try {
+      const res = await fetch(`${API_URL}/groups/${groupId}/members`);
+      const data = await res.json();
+      if (res.ok) setMembers(data.members || []);
+    } catch (err) {
+      console.error("Failed to fetch members:", err);
+    }
+  }
+
+  async function handleAddMember(e) {
+    e.preventDefault();
+    if (!memberEmail.trim()) return;
+    setMemberError("");
+    setMemberSuccess("");
+    setAddingMember(true);
+
+    try {
+      const res = await fetch(`${API_URL}/groups/${selectedGroup.id}/members`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: memberEmail.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "Could not add member");
+
+      setMembers((prev) => [...prev, data]);
+      setMemberEmail("");
+      setMemberSuccess(`Added ${data.name} to ${selectedGroup.name}`);
+    } catch (err) {
+      setMemberError(err.message);
+    } finally {
+      setAddingMember(false);
     }
   }
 
@@ -169,7 +223,98 @@ export default function App() {
     );
   }
 
-  // --- Logged In Dashboard ---
+  // --- Group Workspace View (When a Group is Clicked) ---
+  if (selectedGroup) {
+    return (
+      <div className="min-h-screen bg-slate-950 text-slate-100 p-6">
+        <div className="max-w-3xl mx-auto">
+          {/* Header */}
+          <div className="flex items-center justify-between mb-6 pb-4 border-b border-slate-800">
+            <div className="flex items-center gap-4">
+              <button
+                onClick={() => setSelectedGroup(null)}
+                className="px-3 py-1.5 text-sm rounded-lg bg-slate-800 hover:bg-slate-700 transition cursor-pointer"
+              >
+                ← Back
+              </button>
+              <div>
+                <h1 className="text-2xl font-bold text-emerald-400">
+                  {selectedGroup.name}
+                </h1>
+                <p className="text-xs text-slate-500 font-mono">
+                  Group #{selectedGroup.id.slice(0, 8)}
+                </p>
+              </div>
+            </div>
+            <button
+              onClick={handleLogout}
+              className="px-4 py-2 text-sm rounded-lg bg-slate-800 hover:bg-slate-700 transition cursor-pointer"
+            >
+              Log out
+            </button>
+          </div>
+
+          {/* Members Section */}
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 mb-6">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-lg font-semibold">Group Members</h2>
+              <span className="text-xs text-slate-400">
+                {members.length} {members.length === 1 ? "member" : "members"}
+              </span>
+            </div>
+
+            {/* Member Pills */}
+            <div className="flex flex-wrap gap-2 mb-5">
+              {members.map((m) => (
+                <div
+                  key={m.id}
+                  className="px-3 py-1.5 rounded-full bg-slate-800 border border-slate-700 text-sm flex items-center gap-2"
+                >
+                  <span className="w-2 h-2 rounded-full bg-emerald-400" />
+                  <span className="font-medium">{m.name}</span>
+                  <span className="text-xs text-slate-400">({m.email})</span>
+                </div>
+              ))}
+            </div>
+
+            {/* Add Member Form */}
+            <form onSubmit={handleAddMember} className="flex gap-3">
+              <input
+                type="email"
+                placeholder="Add friend by their registered email..."
+                value={memberEmail}
+                onChange={(e) => setMemberEmail(e.target.value)}
+                required
+                className="flex-1 px-4 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm focus:outline-none focus:border-emerald-400"
+              />
+              <button
+                type="submit"
+                disabled={addingMember}
+                className="px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 text-sm font-semibold transition cursor-pointer"
+              >
+                {addingMember ? "Adding..." : "+ Add Member"}
+              </button>
+            </form>
+
+            {memberError && (
+              <p className="mt-3 text-sm text-red-400">{memberError}</p>
+            )}
+            {memberSuccess && (
+              <p className="mt-3 text-sm text-emerald-400">{memberSuccess}</p>
+            )}
+          </div>
+
+          <ExpenseSection
+          groupId={selectedGroup.id}
+          members={members}
+          currentUser={user}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  // --- Logged In Dashboard (Groups List) ---
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 p-6">
       <div className="max-w-2xl mx-auto">
@@ -221,15 +366,14 @@ export default function App() {
         ) : (
           <div className="space-y-3">
             {groups.map((g) => (
-              <div
+              <button
                 key={g.id}
-                className="p-4 rounded-xl bg-slate-900 border border-slate-800 hover:border-slate-700 transition flex items-center justify-between"
+                onClick={() => setSelectedGroup(g)}
+                className="w-full text-left p-4 rounded-xl bg-slate-900 border border-slate-800 hover:border-emerald-500/50 transition flex items-center justify-between cursor-pointer"
               >
                 <span className="font-medium text-slate-100">{g.name}</span>
-                <span className="text-xs text-slate-500 font-mono">
-                  #{g.id.slice(0, 8)}
-                </span>
-              </div>
+                <span className="text-xs text-slate-400">Open →</span>
+              </button>
             ))}
           </div>
         )}
