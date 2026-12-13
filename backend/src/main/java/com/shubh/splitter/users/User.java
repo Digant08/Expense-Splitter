@@ -17,7 +17,7 @@ public class User {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     @Setter(AccessLevel.NONE)
-    private UUID id;
+    private UUID user_id;
 
     @Column(name = "name", nullable = false, length = 120)
     private String name;
