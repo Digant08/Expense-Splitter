@@ -1,27 +1,50 @@
-# Expense Splitter 
+# Expense Splitter
 
-A full-stack web app for splitting shared expenses in IIT-R hostel life—a clean, practical Splitwise made for your room, mess table, trip, or club event. Users can create groups, log expenses with equal, exact amount, or percentage splits, track live balances of who owes whom, and get a Settle-Up plan that minimizes the total number of payments needed.
+> Status: initial proposal. Details may change as I build.
 
+## Features (planned)
+
+- Sign up, log in with channeli or IIT-R id and create groups
+- Add, edit and delete expenses with **equal**, **exact amount** or **percentage** splits
+- Group expense history and live balances
+- **Settle-Up** plan with simplify debts that keeps the number of payments to a minimum
+- Record settlements
+
+Stretch goals: UPI payment links.
 
 ## Tech Stack
-- **Frontend:** React (JavaScript)
-- **Backend:** Node.js, Express
-- **Database:** MySQL
-- Or any other techstack that you may be comfortable with
 
-## 4-Week Roadmap (Learn + Build)
-- **Week 1 — Web & Database Basics:** Learn the stack, design the 4 core tables (`users`, `groups`, `expenses`, `splits`), and build basic login/signup + creating a group saved to the database.
-- **Week 2 — Expense Tracking (Core MVP):** Build the "Add Expense" form supporting Equal, Exact, and Percentage splits (storing amounts in integer paise to avoid rounding errors), plus group expense history and edit/delete.
-- **Week 3 — Settle-Up Plan & UI:** Implement the Settle-Up logic that reduces group debts into the fewest possible transfers, add a "Record Settlement" button, and build a clean, mobile-friendly UI.
-- **Week 4 — Testing, Stretch & Demo:** Test with 3–4 friends on real hostel/trip bills, fix edge cases, deploy live, and record a 2-minute demo video. *(Optional stretch: UPI payment links or CSV export.)*
+| Layer    | Choice                     |
+|----------|----------------------------|
+| Frontend | React (JavaScript), Vite   |
+| Backend  | Node.js, Express           |
+| Database | MySQL                      |
 
-## How to Get Started & Contribute
-1. **Fork** this repository to your own GitHub account.
-2. Open an **initial Pull Request (PR) against `main`** containing just a `README.md` (with your brief plan/proposed approach—it doesn't need to be final yet).
-3. Once your initial PR is submitted, a separate branch named after your **GitHub username** will be created in this repository, and your PR will be redirected to that branch.
-4. For all subsequent work, submit PRs targeting **your own branch** (not `main`) with small, clear commits.
+## Proposed Approach
 
-## Deliverables
-- Deployed web app with user accounts, groups, and equal/exact/percentage splits
-- Working Settle-Up flow that minimizes payments and records settlements
-- Clean GitHub repository with `README.md`, short project notes (tools used, what broke, what you learned), and a 2-minute demo video
+### Data model
+
+Core tables: `users`, `groups`, `expenses`, `splits`.
+
+I also plan to add two supporting tables:
+
+- `group_members`: links users to groups (a many-to-many relationship)
+- `settlements`: records payments made between members
+
+### Money handling
+
+- All amounts are stored as **integer paise** to avoid floating-point errors.
+- Leftover paise from a division are assigned in a fixed order, so the splits always add up to the total. For example, ₹100 split three ways becomes ₹33.34, ₹33.33 and ₹33.33.
+- Percentage splits must total exactly 100%.
+- The server validates every split before saving it.
+
+### Balances and Settle-Up
+
+Balances are calculated from expenses and settlements instead of being stored separately, so edits and deletes cannot leave them out of date.
+
+For Settle-Up:
+
+1. Compute each member's net balance.
+2. Start with a greedy method: repeatedly match the largest debtor with the largest creditor. This needs at most *n − 1* payments for *n* members, but is not always the minimum.
+3. Then improve it for small groups with an exact search, which splits members into as many zero-sum subgroups as possible.
+
