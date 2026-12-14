@@ -156,3 +156,25 @@ cd client
 npm install
 npm start
 ```
+
+
+## Contributor Implementation Plan
+
+I will implement the application incrementally while preserving the existing React/Vite frontend and the project requirements above.
+
+1. **Backend foundation:** Set up a modular Node.js/Express API, MySQL connection, schema, environment configuration, and health check.
+2. **Accounts and groups:** Add secure registration/login, protected routes, group creation, and membership management.
+3. **Expense engine:** Implement create/edit/delete operations and equal, exact, and percentage splits using integer paise and deterministic remainder allocation.
+4. **Balances and settlements:** Derive member balances from recorded expenses and settlements, implement the documented greedy Settle-Up approach, and add manual settlement confirmation.
+5. **Hostel-focused experience:** Integrate the existing React interface with the API, then add templates, UPI links/QR codes, and the activity history.
+6. **Verification and delivery:** Add unit and API tests, verify financial invariants and authorization boundaries, document setup, and prepare a deployment/demo.
+
+### Contribution Practices
+
+- Keep each pull request focused on one logical feature or fix.
+- Use descriptive Conventional Commit messages.
+- Add or update tests alongside financial and API changes.
+- Never commit secrets, local environment files, or generated dependencies.
+- Submit subsequent feature pull requests against the contributor branch created by the maintainer, as required by the repository guidelines.
+
+This is an initial implementation plan; details may be adjusted after validating the existing code and agreeing on integration boundaries.
