@@ -23,5 +23,53 @@ A full-stack web app for splitting shared expenses in IIT-R hostel life—a clea
 
 ## Deliverables
 - Deployed web app with user accounts, groups, and equal/exact/percentage splits
+- Working Settle-Up flow that minimizes payments, with UPI links and recorded settlements
+- Clean GitHub repository with this `README.md`, short project notes, and a 2-minute demo video
+
+## Project Notes
+
+*To be filled in as the project progresses:*
+- **Tools used:** _TBD_
+- **What broke:** _TBD_
+- **What we learned:** _TBD_
+
+---
+
+## How to Run (to be completed)
+
+```bash
+# Backend
+cd server
+npm install
+# configure .env with DB credentials and JWT secret
+npm run dev
+
+# Frontend
+cd client
+npm install
+npm start
+```
+
+
+## Contributor Implementation Plan
+
+I will implement the application incrementally while preserving the existing React/Vite frontend and the project requirements above.
+
+1. **Backend foundation:** Set up a modular Node.js/Express API, MySQL connection, schema, environment configuration, and health check.
+2. **Accounts and groups:** Add secure registration/login, protected routes, group creation, and membership management.
+3. **Expense engine:** Implement create/edit/delete operations and equal, exact, and percentage splits using integer paise and deterministic remainder allocation.
+4. **Balances and settlements:** Derive member balances from recorded expenses and settlements, implement the documented greedy Settle-Up approach, and add manual settlement confirmation.
+5. **Hostel-focused experience:** Integrate the existing React interface with the API, then add templates, UPI links/QR codes, and the activity history.
+6. **Verification and delivery:** Add unit and API tests, verify financial invariants and authorization boundaries, document setup, and prepare a deployment/demo.
+
+### Contribution Practices
+
+- Keep each pull request focused on one logical feature or fix.
+- Use descriptive Conventional Commit messages.
+- Add or update tests alongside financial and API changes.
+- Never commit secrets, local environment files, or generated dependencies.
+- Submit subsequent feature pull requests against the contributor branch created by the maintainer, as required by the repository guidelines.
+
+This is an initial implementation plan; details may be adjusted after validating the existing code and agreeing on integration boundaries.
 - Working Settle-Up flow that minimizes payments and records settlements
 - Clean GitHub repository with `README.md`, short project notes (tools used, what broke, what you learned), and a 2-minute demo video
