@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { getMemberColor } from "../utils/memberStyle";
 
 const API_URL = "http://127.0.0.1:8000";
 
@@ -6,18 +7,22 @@ function formatRupees(paise) {
   return `₹${(paise / 100).toFixed(2)}`;
 }
 
-export default function ExpenseSection({ groupId, members, currentUser }) {
+export default function ExpenseSection({ groupId, members, currentUser, refreshKey, onDataChange }) {
   const [expenses, setExpenses] = useState([]);
   const [loadingExpenses, setLoadingExpenses] = useState(true);
+  const [deletingId, setDeletingId] = useState(null);
 
-  // Quick-Add Natural Language state
+  // Unified input mode: "MANUAL" | "QUICK"
+  const [inputMode, setInputMode] = useState("MANUAL");
+
+  // Quick-Add state
   const [quickText, setQuickText] = useState("");
   const [parsing, setParsing] = useState(false);
   const [parseError, setParseError] = useState("");
   const [parsedPreview, setParsedPreview] = useState(null);
   const [confirmingQuick, setConfirmingQuick] = useState(false);
 
-  // Manual Add Expense form state
+  // Manual form state
   const [description, setDescription] = useState("");
   const [amountRupees, setAmountRupees] = useState("");
   const [paidBy, setPaidBy] = useState(currentUser.user_id);
@@ -36,7 +41,7 @@ export default function ExpenseSection({ groupId, members, currentUser }) {
     setParsedPreview(null);
     setQuickText("");
     setParseError("");
-  }, [groupId]);
+  }, [groupId, refreshKey]);
 
   useEffect(() => {
     setSelectedIds(members.map((m) => m.id));
@@ -52,6 +57,25 @@ export default function ExpenseSection({ groupId, members, currentUser }) {
       console.error("Failed to fetch expenses:", err);
     } finally {
       setLoadingExpenses(false);
+    }
+  }
+
+  async function handleDeleteExpense(expenseId) {
+    setDeletingId(expenseId);
+    try {
+      const res = await fetch(`${API_URL}/groups/${groupId}/expenses/${expenseId}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        const data = await res.json();
+        throw new Error(data.detail || "Could not delete expense");
+      }
+      setExpenses((prev) => prev.filter((e) => e.id !== expenseId));
+      if (onDataChange) onDataChange();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setDeletingId(null);
     }
   }
 
@@ -116,6 +140,7 @@ export default function ExpenseSection({ groupId, members, currentUser }) {
       if (!res.ok) throw new Error(data.detail || "Could not save expense");
 
       setExpenses((prev) => [data, ...prev]);
+      if (onDataChange) onDataChange();
       setParsedPreview(null);
       setQuickText("");
     } catch (err) {
@@ -149,6 +174,7 @@ export default function ExpenseSection({ groupId, members, currentUser }) {
     }
 
     setParsedPreview(null);
+    setInputMode("MANUAL");
   }
 
   // --- Manual Form Calculations ---
@@ -231,6 +257,7 @@ export default function ExpenseSection({ groupId, members, currentUser }) {
       if (!res.ok) throw new Error(data.detail || "Could not add expense");
 
       setExpenses((prev) => [data, ...prev]);
+      if (onDataChange) onDataChange();
       setDescription("");
       setAmountRupees("");
       setExactInputs({});
@@ -247,370 +274,420 @@ export default function ExpenseSection({ groupId, members, currentUser }) {
 
   return (
     <div className="space-y-6">
-      {/* --- Innovation 1: Natural Language Quick-Add Bar --- */}
-      <div className="bg-gradient-to-br from-emerald-950/40 to-slate-900 border border-emerald-500/30 rounded-2xl p-6">
-        <div className="flex items-center justify-between mb-2">
-          <h2 className="text-lg font-semibold text-emerald-400">
-            Quick-Add Expense
-          </h2>
-          <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-            Smart Parser
-          </span>
+      {/* --- Unified Record Expense Card --- */}
+      <div className="bg-[#1C1815] border border-[#2E2721] rounded-2xl p-6">
+        <div className="flex items-center justify-between gap-3 mb-4">
+          <h2 className="text-lg font-serif text-[#F7F1E8]">Record Expense</h2>
+          <div className="inline-flex rounded-lg bg-[#14110F] p-0.5 border border-[#2E2721]">
+            <button
+              type="button"
+              onClick={() => setInputMode("MANUAL")}
+              className={`px-3 py-1 rounded-md text-xs font-medium transition cursor-pointer ${
+                inputMode === "MANUAL"
+                  ? "bg-[#C9A96E] text-[#14110F]"
+                  : "text-[#9E9386] hover:text-[#F3ECE1]"
+              }`}
+            >
+              Manual
+            </button>
+            <button
+              type="button"
+              onClick={() => setInputMode("QUICK")}
+              className={`px-3 py-1 rounded-md text-xs font-medium transition cursor-pointer ${
+                inputMode === "QUICK"
+                  ? "bg-[#C9A96E] text-[#14110F]"
+                  : "text-[#9E9386] hover:text-[#F3ECE1]"
+              }`}
+            >
+              Quick-Add
+            </button>
+          </div>
         </div>
-        <p className="text-xs text-slate-400 mb-4">
-          Type naturally — e.g.{" "}
-          <span className="text-slate-300 italic">
-            "I paid 540 for Maggi, split with testing2, testing2 had extra 60"
-          </span>
-        </p>
 
-        <form onSubmit={handleQuickParse} className="flex gap-3">
-          <input
-            type="text"
-            placeholder="Paid 600 for cab split with..."
-            value={quickText}
-            onChange={(e) => setQuickText(e.target.value)}
-            className="flex-1 px-4 py-2.5 rounded-lg bg-slate-950 border border-slate-700 text-sm focus:outline-none focus:border-emerald-400"
-          />
-          <button
-            type="submit"
-            disabled={parsing}
-            className="px-5 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 text-sm font-semibold transition cursor-pointer"
-          >
-            {parsing ? "Parsing..." : "Parse"}
-          </button>
-        </form>
-
-        {parseError && (
-          <p className="mt-3 text-sm text-red-400">{parseError}</p>
-        )}
-
-        {/* 1-Click Confirmation Preview Card */}
-        {parsedPreview && (
-          <div className="mt-4 p-4 rounded-xl bg-slate-950 border border-emerald-500/40 space-y-3">
-            <div className="flex items-start justify-between">
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="font-semibold text-slate-100">
-                    {parsedPreview.description}
-                  </span>
-                  <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-emerald-500/15 text-emerald-300">
-                    {parsedPreview.split_type}
-                  </span>
-                </div>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  Paid by{" "}
-                  <span className="text-slate-200">
-                    {getMemberName(parsedPreview.paid_by)}
-                  </span>
-                </p>
-              </div>
-              <span className="text-lg font-bold text-emerald-400 font-mono">
-                {formatRupees(parsedPreview.total_amount_paise)}
+        {/* TAB 1: Quick-Add */}
+        {inputMode === "QUICK" && (
+          <div>
+            <p className="text-xs text-[#9E9386] mb-3">
+              Describe an expense naturally — e.g.{" "}
+              <span className="text-[#D4C9BC] italic">
+                "I paid 540 for Maggi, split with testing2, testing2 had extra 60"
               </span>
-            </div>
+            </p>
 
-            {/* Per-person breakdown */}
-            <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-300 pt-2 border-t border-slate-800">
-              {parsedPreview.preview_splits.map((s) => (
-                <span key={s.user_id}>
-                  {getMemberName(s.user_id)}:{" "}
-                  <span className="font-mono text-emerald-300">
-                    {formatRupees(s.owed_amount_paise)}
-                  </span>
-                </span>
-              ))}
-            </div>
+            <form onSubmit={handleQuickParse} className="flex gap-2">
+              <input
+                type="text"
+                placeholder="Paid 600 for cab split with..."
+                value={quickText}
+                onChange={(e) => setQuickText(e.target.value)}
+                className="flex-1 px-3.5 py-2 rounded-lg bg-[#14110F] border border-[#322B24] text-sm text-[#F3ECE1] placeholder:text-[#6B6157] focus:outline-none focus:border-[#C9A96E]"
+              />
+              <button
+                type="submit"
+                disabled={parsing}
+                className="px-4 py-2 rounded-lg bg-[#C9A96E] hover:bg-[#D7BA82] disabled:opacity-50 text-[#14110F] text-sm font-semibold transition cursor-pointer"
+              >
+                {parsing ? "..." : "Parse"}
+              </button>
+            </form>
 
-            {/* Parser explanation notes */}
-            {parsedPreview.notes && parsedPreview.notes.length > 0 && (
-              <p className="text-[11px] text-slate-400">
-                {parsedPreview.notes.join(" ")}
-              </p>
+            {parseError && (
+              <p className="mt-3 text-xs text-[#E59898]">{parseError}</p>
             )}
 
-            <div className="flex gap-2 pt-1">
-              <button
-                type="button"
-                onClick={handleConfirmQuickAdd}
-                disabled={confirmingQuick}
-                className="flex-1 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 text-xs font-semibold transition cursor-pointer"
-              >
-                {confirmingQuick ? "Saving..." : "✓ Confirm & Save"}
-              </button>
-              <button
-                type="button"
-                onClick={handleLoadIntoForm}
-                className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium transition cursor-pointer"
-              >
-                Edit in Form
-              </button>
-              <button
-                type="button"
-                onClick={() => setParsedPreview(null)}
-                className="px-3 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-400 text-xs transition cursor-pointer"
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* --- Manual Add Expense Card --- */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6">
-        <h2 className="text-lg font-semibold mb-4">Add Expense Manually</h2>
-
-        {error && (
-          <div className="mb-4 p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-sm">
-            {error}
-          </div>
-        )}
-
-        <form onSubmit={handleAddExpense} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <input
-              type="text"
-              placeholder="What was it for? (e.g., Dinner, Cab)"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              required
-              className="sm:col-span-2 px-4 py-2.5 rounded-lg bg-slate-950 border border-slate-700 text-sm focus:outline-none focus:border-emerald-400"
-            />
-            <div className="relative">
-              <span className="absolute left-3.5 top-2.5 text-slate-400 text-sm">₹</span>
-              <input
-                type="number"
-                step="0.01"
-                min="0.01"
-                placeholder="0.00"
-                value={amountRupees}
-                onChange={(e) => setAmountRupees(e.target.value)}
-                required
-                className="w-full pl-8 pr-4 py-2.5 rounded-lg bg-slate-950 border border-slate-700 text-sm focus:outline-none focus:border-emerald-400"
-              />
-            </div>
-          </div>
-
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-2 text-sm">
-              <span className="text-slate-400">Paid by:</span>
-              <select
-                value={paidBy}
-                onChange={(e) => setPaidBy(e.target.value)}
-                className="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-100 focus:outline-none focus:border-emerald-400"
-              >
-                {members.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name} {m.id === currentUser.user_id ? "(You)" : ""}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="flex rounded-lg bg-slate-950 p-1 border border-slate-800">
-              {["EQUAL", "EXACT", "PERCENTAGE"].map((type) => (
-                <button
-                  key={type}
-                  type="button"
-                  onClick={() => {
-                    setSplitType(type);
-                    setError("");
-                  }}
-                  className={`px-3 py-1.5 rounded-md text-xs font-medium transition cursor-pointer ${
-                    splitType === type
-                      ? "bg-emerald-500 text-slate-950"
-                      : "text-slate-400 hover:text-slate-200"
-                  }`}
-                >
-                  {type === "EQUAL" ? "Equal" : type === "EXACT" ? "Exact (₹)" : "Percent (%)"}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="p-4 rounded-xl bg-slate-950/70 border border-slate-800">
-            {splitType === "EQUAL" && (
-              <div>
-                <p className="text-xs text-slate-400 mb-3">
-                  Select who shares this expense:
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {members.map((m) => {
-                    const checked = selectedIds.includes(m.id);
-                    return (
-                      <button
-                        key={m.id}
-                        type="button"
-                        onClick={() => toggleParticipant(m.id)}
-                        className={`px-3 py-1.5 rounded-lg text-sm border transition cursor-pointer ${
-                          checked
-                            ? "bg-emerald-500/15 border-emerald-500/50 text-emerald-300"
-                            : "bg-slate-900 border-slate-800 text-slate-500"
-                        }`}
-                      >
-                        {checked ? "✓ " : ""}
-                        {m.name}
-                      </button>
-                    );
-                  })}
+            {parsedPreview && (
+              <div className="mt-4 p-4 rounded-xl bg-[#14110F] border border-[#C9A96E]/40 space-y-3">
+                <div className="flex items-start justify-between">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold text-[#F7F1E8] text-sm">
+                        {parsedPreview.description}
+                      </span>
+                      <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-[#C9A96E]/15 text-[#DEC087]">
+                        {parsedPreview.split_type}
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#9E9386] mt-0.5">
+                      Paid by{" "}
+                      <span className="text-[#E5DDD2] font-medium">
+                        {getMemberName(parsedPreview.paid_by)}
+                      </span>
+                    </p>
+                  </div>
+                  <span className="text-base font-semibold text-[#DEC087] font-mono tabular-nums">
+                    {formatRupees(parsedPreview.total_amount_paise)}
+                  </span>
                 </div>
 
-                {equalPreview.length > 0 && (
-                  <div className="mt-4 pt-3 border-t border-slate-800/80 text-xs text-slate-400 space-y-1">
-                    <div className="flex flex-wrap gap-x-4 gap-y-1">
-                      {equalPreview.map((item) => (
-                        <span key={item.userId}>
-                          {item.name}:{" "}
-                          <span className="text-slate-200 font-mono">
-                            {formatRupees(item.paise)}
+                <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-[#B5A99B] pt-2 border-t border-[#2A241E]">
+                  {parsedPreview.preview_splits.map((s) => (
+                    <span key={s.user_id}>
+                      {getMemberName(s.user_id)}:{" "}
+                      <span className="font-mono font-medium text-[#F3ECE1]">
+                        {formatRupees(s.owed_amount_paise)}
+                      </span>
+                    </span>
+                  ))}
+                </div>
+
+                {parsedPreview.notes && parsedPreview.notes.length > 0 && (
+                  <p className="text-[11px] text-[#8A7F73]">
+                    {parsedPreview.notes.join(" ")}
+                  </p>
+                )}
+
+                <div className="flex gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={handleConfirmQuickAdd}
+                    disabled={confirmingQuick}
+                    className="flex-1 py-2 rounded-lg bg-[#C9A96E] hover:bg-[#D7BA82] disabled:opacity-50 text-[#14110F] text-xs font-semibold transition cursor-pointer"
+                  >
+                    {confirmingQuick ? "Saving..." : "Confirm & Save"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleLoadIntoForm}
+                    className="px-3 py-2 rounded-lg border border-[#322B24] bg-[#1C1815] hover:border-[#C9A96E]/40 text-[#D4C9BC] text-xs font-medium transition cursor-pointer"
+                  >
+                    Edit in Form
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setParsedPreview(null)}
+                    className="px-3 py-2 rounded-lg text-[#8A7F73] hover:text-[#F3ECE1] text-xs transition cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* TAB 2: Manual Expense Form */}
+        {inputMode === "MANUAL" && (
+          <div>
+            {error && (
+              <div className="mb-4 p-3 rounded-lg bg-[#D47A7A]/10 border border-[#D47A7A]/30 text-[#E59898] text-xs">
+                {error}
+              </div>
+            )}
+
+            <form onSubmit={handleAddExpense} className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <input
+                  type="text"
+                  placeholder="Description (e.g., Dinner, Cab)"
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  required
+                  className="sm:col-span-2 px-3.5 py-2 rounded-lg bg-[#14110F] border border-[#322B24] text-sm text-[#F3ECE1] placeholder:text-[#6B6157] focus:outline-none focus:border-[#C9A96E]"
+                />
+                <div className="relative">
+                  <span className="absolute left-3 top-2 text-[#8A7F73] text-sm">₹</span>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    placeholder="0.00"
+                    value={amountRupees}
+                    onChange={(e) => setAmountRupees(e.target.value)}
+                    required
+                    className="w-full pl-7 pr-3 py-2 rounded-lg bg-[#14110F] border border-[#322B24] text-sm text-[#F3ECE1] font-mono tabular-nums placeholder:text-[#6B6157] focus:outline-none focus:border-[#C9A96E]"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2 text-xs">
+                  <span className="text-[#9E9386]">Paid by</span>
+                  <select
+                    value={paidBy}
+                    onChange={(e) => setPaidBy(e.target.value)}
+                    className="px-2.5 py-1.5 rounded-lg bg-[#14110F] border border-[#322B24] text-[#F3ECE1] text-xs font-medium focus:outline-none focus:border-[#C9A96E]"
+                  >
+                    {members.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name} {m.id === currentUser.user_id ? "(You)" : ""}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="inline-flex rounded-lg bg-[#14110F] p-0.5 border border-[#2E2721]">
+                  {["EQUAL", "EXACT", "PERCENTAGE"].map((type) => (
+                    <button
+                      key={type}
+                      type="button"
+                      onClick={() => {
+                        setSplitType(type);
+                        setError("");
+                      }}
+                      className={`px-2.5 py-1 rounded-md text-xs font-medium transition cursor-pointer ${
+                        splitType === type
+                          ? "bg-[#C9A96E] text-[#14110F]"
+                          : "text-[#9E9386] hover:text-[#F3ECE1]"
+                      }`}
+                    >
+                      {type === "EQUAL" ? "Equal" : type === "EXACT" ? "Exact" : "%"}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-[#14110F] border border-[#2A241E]">
+                {splitType === "EQUAL" && (
+                  <div>
+                    <div className="flex flex-wrap gap-2">
+                      {members.map((m) => {
+                        const checked = selectedIds.includes(m.id);
+                        return (
+                          <button
+                            key={m.id}
+                            type="button"
+                            onClick={() => toggleParticipant(m.id)}
+                            className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition cursor-pointer ${
+                              checked
+                                ? "bg-[#C9A96E]/15 border-[#C9A96E]/55 text-[#F3ECE1]"
+                                : "bg-transparent border-[#2E2721] text-[#6B6157]"
+                            }`}
+                          >
+                            {checked ? "✓ " : ""}
+                            {m.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {equalPreview.length > 0 && (
+                      <div className="mt-3 pt-2.5 border-t border-[#2A241E] text-xs text-[#9E9386] flex flex-wrap gap-x-3 gap-y-1">
+                        {equalPreview.map((item) => (
+                          <span key={item.userId}>
+                            {item.name}:{" "}
+                            <span className="text-[#F3ECE1] font-mono tabular-nums">
+                              {formatRupees(item.paise)}
+                            </span>
+                            {hasRemainder && item.absorbedExtra && (
+                              <span className="text-[#DEC087] ml-1">(+₹0.01)</span>
+                            )}
                           </span>
-                          {hasRemainder && item.absorbedExtra && (
-                            <span className="text-amber-400 ml-1">(+₹0.01 rem)</span>
-                          )}
-                        </span>
-                      ))}
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {splitType === "EXACT" && (
+                  <div className="space-y-2">
+                    {members.map((m) => (
+                      <div key={m.id} className="flex items-center justify-between gap-3">
+                        <span className="text-xs font-medium text-[#D4C9BC]">{m.name}</span>
+                        <div className="relative w-28">
+                          <span className="absolute left-2.5 top-1.5 text-[#7A7065] text-xs">₹</span>
+                          <input
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            placeholder="0.00"
+                            value={exactInputs[m.id] || ""}
+                            onChange={(e) =>
+                              setExactInputs((prev) => ({ ...prev, [m.id]: e.target.value }))
+                            }
+                            className="w-full pl-6 pr-2.5 py-1 rounded-lg bg-[#1C1815] border border-[#322B24] text-xs text-right font-mono tabular-nums text-[#F3ECE1] focus:outline-none focus:border-[#C9A96E]"
+                          />
+                        </div>
+                      </div>
+                    ))}
+                    <div className="pt-2 border-t border-[#2A241E] flex justify-between text-xs">
+                      <span className="text-[#8A7F73]">Allocated: {formatRupees(exactSumPaise)}</span>
+                      <span
+                        className={
+                          totalPaise > 0 && exactSumPaise === totalPaise
+                            ? "text-[#8DC4AC] font-medium"
+                            : "text-[#DEC087]"
+                        }
+                      >
+                        Left: {formatRupees(totalPaise - exactSumPaise)}
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                {splitType === "PERCENTAGE" && (
+                  <div className="space-y-2">
+                    {members.map((m) => (
+                      <div key={m.id} className="flex items-center justify-between gap-3">
+                        <span className="text-xs font-medium text-[#D4C9BC]">{m.name}</span>
+                        <div className="relative w-24">
+                          <input
+                            type="number"
+                            step="0.1"
+                            min="0"
+                            max="100"
+                            placeholder="0"
+                            value={percentInputs[m.id] || ""}
+                            onChange={(e) =>
+                              setPercentInputs((prev) => ({ ...prev, [m.id]: e.target.value }))
+                            }
+                            className="w-full pl-2.5 pr-6 py-1 rounded-lg bg-[#1C1815] border border-[#322B24] text-xs text-right font-mono tabular-nums text-[#F3ECE1] focus:outline-none focus:border-[#C9A96E]"
+                          />
+                          <span className="absolute right-2.5 top-1.5 text-[#7A7065] text-xs">%</span>
+                        </div>
+                      </div>
+                    ))}
+                    <div className="pt-2 border-t border-[#2A241E] flex justify-between text-xs">
+                      <span className="text-[#8A7F73]">Total</span>
+                      <span
+                        className={
+                          Math.abs(percentSum - 100) <= 0.01
+                            ? "text-[#8DC4AC] font-medium"
+                            : "text-[#DEC087]"
+                        }
+                      >
+                        {percentSum.toFixed(1)}% / 100%
+                      </span>
                     </div>
                   </div>
                 )}
               </div>
-            )}
 
-            {splitType === "EXACT" && (
-              <div className="space-y-2.5">
-                {members.map((m) => (
-                  <div key={m.id} className="flex items-center justify-between gap-3">
-                    <span className="text-sm text-slate-200">{m.name}</span>
-                    <div className="relative w-32">
-                      <span className="absolute left-3 top-1.5 text-slate-400 text-sm">₹</span>
-                      <input
-                        type="number"
-                        step="0.01"
-                        min="0"
-                        placeholder="0.00"
-                        value={exactInputs[m.id] || ""}
-                        onChange={(e) =>
-                          setExactInputs((prev) => ({ ...prev, [m.id]: e.target.value }))
-                        }
-                        className="w-full pl-7 pr-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-sm text-right font-mono focus:outline-none focus:border-emerald-400"
-                      />
-                    </div>
-                  </div>
-                ))}
-                <div className="pt-2 border-t border-slate-800 flex justify-between text-xs">
-                  <span className="text-slate-400">Allocated: {formatRupees(exactSumPaise)}</span>
-                  <span
-                    className={
-                      totalPaise > 0 && exactSumPaise === totalPaise
-                        ? "text-emerald-400 font-medium"
-                        : "text-amber-400"
-                    }
-                  >
-                    Remaining: {formatRupees(totalPaise - exactSumPaise)}
-                  </span>
-                </div>
-              </div>
-            )}
-
-            {splitType === "PERCENTAGE" && (
-              <div className="space-y-2.5">
-                {members.map((m) => (
-                  <div key={m.id} className="flex items-center justify-between gap-3">
-                    <span className="text-sm text-slate-200">{m.name}</span>
-                    <div className="relative w-28">
-                      <input
-                        type="number"
-                        step="0.1"
-                        min="0"
-                        max="100"
-                        placeholder="0"
-                        value={percentInputs[m.id] || ""}
-                        onChange={(e) =>
-                          setPercentInputs((prev) => ({ ...prev, [m.id]: e.target.value }))
-                        }
-                        className="w-full pl-3 pr-7 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-sm text-right font-mono focus:outline-none focus:border-emerald-400"
-                      />
-                      <span className="absolute right-3 top-1.5 text-slate-400 text-sm">%</span>
-                    </div>
-                  </div>
-                ))}
-                <div className="pt-2 border-t border-slate-800 flex justify-between text-xs">
-                  <span className="text-slate-400">Total Percentage:</span>
-                  <span
-                    className={
-                      Math.abs(percentSum - 100) <= 0.01
-                        ? "text-emerald-400 font-medium"
-                        : "text-amber-400"
-                    }
-                  >
-                    {percentSum.toFixed(1)}% / 100%
-                  </span>
-                </div>
-              </div>
-            )}
+              <button
+                type="submit"
+                disabled={submitting}
+                className="w-full py-2.5 rounded-lg bg-[#C9A96E] hover:bg-[#D7BA82] disabled:opacity-50 text-[#14110F] font-semibold text-sm tracking-wide transition cursor-pointer"
+              >
+                {submitting ? "Saving..." : "Add Expense"}
+              </button>
+            </form>
           </div>
-
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-semibold text-sm transition cursor-pointer"
-          >
-            {submitting ? "Saving Expense..." : "+ Add Expense"}
-          </button>
-        </form>
+        )}
       </div>
 
-      {/* --- Expenses History List --- */}
+      {/* --- Ledger History --- */}
       <div>
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="text-lg font-semibold">Expense History</h2>
-          <span className="text-xs text-slate-500">{expenses.length} recorded</span>
+        <div className="flex items-center justify-between mb-3 px-1">
+          <h2 className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#8A7F73]">
+            Ledger History
+          </h2>
+          <span className="text-xs text-[#6B6157]">{expenses.length} entries</span>
         </div>
 
         {loadingExpenses ? (
-          <p className="text-sm text-slate-500">Loading expenses...</p>
+          <p className="text-sm text-[#8A7F73] px-1">Loading entries...</p>
         ) : expenses.length === 0 ? (
-          <div className="p-8 rounded-2xl bg-slate-900/50 border border-dashed border-slate-800 text-center text-slate-500 text-sm">
-            No expenses yet. Try Quick-Add or the form above!
+          <div className="p-8 rounded-2xl bg-[#1C1815] border border-dashed border-[#322B24] text-center text-[#8A7F73] text-sm">
+            No expenses recorded yet.
           </div>
         ) : (
-          <div className="space-y-3">
-            {expenses.map((exp) => (
-              <div
-                key={exp.id}
-                className="p-4 rounded-xl bg-slate-900 border border-slate-800"
-              >
-                <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h3 className="font-semibold text-slate-100">{exp.description}</h3>
-                      <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-slate-800 text-slate-400">
-                        {exp.split_type}
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-400 mt-0.5">
-                      Paid by <span className="text-slate-200">{getMemberName(exp.paid_by)}</span>
-                    </p>
-                  </div>
-                  <span className="text-lg font-bold text-emerald-400 font-mono">
-                    {formatRupees(exp.total_amount_paise)}
-                  </span>
-                </div>
-
-                {exp.splits && exp.splits.length > 0 && (
-                  <div className="mt-3 pt-2.5 border-t border-slate-800/80 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-400">
-                    {exp.splits.map((s) => (
-                      <span key={s.user_id}>
-                        {getMemberName(s.user_id)}:{" "}
-                        <span className="text-slate-300 font-mono">
-                          {formatRupees(s.owed_amount_paise)}
+          <div className="space-y-2.5">
+            {expenses.map((exp) => {
+              const payerColor = getMemberColor(exp.paid_by);
+              return (
+                <div
+                  key={exp.id}
+                  className={`p-4 rounded-xl border ${
+                    exp.is_settlement
+                      ? "bg-[#76B59C]/8 border-[#76B59C]/30"
+                      : "bg-[#1C1815] border-[#2E2721]"
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <h3 className="font-medium text-[#F7F1E8] text-sm">
+                          {exp.description}
+                        </h3>
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${
+                            exp.is_settlement
+                              ? "bg-[#76B59C]/15 text-[#96CFB8]"
+                              : "bg-[#2A241E] text-[#9E9386]"
+                          }`}
+                        >
+                          {exp.is_settlement ? "SETTLEMENT" : exp.split_type}
                         </span>
+                      </div>
+                      <p className="text-xs text-[#8A7F73] mt-1 flex items-center gap-1.5">
+                        <span>Paid by</span>
+                        <span className={`w-1.5 h-1.5 rounded-full ${payerColor.dot}`} />
+                        <span className="text-[#D4C9BC] font-medium">
+                          {getMemberName(exp.paid_by)}
+                        </span>
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-semibold text-[#DEC087] font-mono tabular-nums">
+                        {formatRupees(exp.total_amount_paise)}
                       </span>
-                    ))}
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteExpense(exp.id)}
+                        disabled={deletingId === exp.id}
+                        title="Delete entry"
+                        className="w-6 h-6 rounded-md text-xs text-[#7A7065] hover:text-[#DF8989] hover:bg-[#D47A7A]/15 disabled:opacity-40 transition flex items-center justify-center cursor-pointer"
+                      >
+                        {deletingId === exp.id ? "…" : "✕"}
+                      </button>
+                    </div>
                   </div>
-                )}
-              </div>
-            ))}
+
+                  {exp.splits && exp.splits.length > 0 && (
+                    <div className="mt-2.5 pt-2 border-t border-[#2A241E] flex flex-wrap gap-x-3 gap-y-1 text-xs text-[#8A7F73]">
+                      {exp.splits.map((s) => (
+                        <span key={s.user_id}>
+                          {getMemberName(s.user_id)}:{" "}
+                          <span className="text-[#D4C9BC] font-mono tabular-nums">
+                            {formatRupees(s.owed_amount_paise)}
+                          </span>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
       </div>

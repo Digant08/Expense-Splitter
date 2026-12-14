@@ -1,5 +1,7 @@
 import { useState, useEffect } from "react";
 import ExpenseSection from "./components/ExpenseSection";
+import BalancesAndGraph from "./components/BalancesAndGraph";
+import { getMemberColor, getSmartInitials } from "./utils/memberStyle";
 
 const API_URL = "http://127.0.0.1:8000";
 
@@ -26,10 +28,15 @@ export default function App() {
   // Selected Group Workspace state
   const [selectedGroup, setSelectedGroup] = useState(null);
   const [members, setMembers] = useState([]);
+  const [showAddMember, setShowAddMember] = useState(false);
   const [memberEmail, setMemberEmail] = useState("");
   const [memberError, setMemberError] = useState("");
   const [memberSuccess, setMemberSuccess] = useState("");
   const [addingMember, setAddingMember] = useState(false);
+
+  // Shared refresh trigger
+  const [refreshKey, setRefreshKey] = useState(0);
+  const triggerRefresh = () => setRefreshKey((k) => k + 1);
 
   useEffect(() => {
     if (user) {
@@ -40,6 +47,7 @@ export default function App() {
   useEffect(() => {
     if (selectedGroup) {
       fetchMembers(selectedGroup.id);
+      setShowAddMember(false);
       setMemberError("");
       setMemberSuccess("");
     }
@@ -144,7 +152,8 @@ export default function App() {
 
       setMembers((prev) => [...prev, data]);
       setMemberEmail("");
-      setMemberSuccess(`Added ${data.name} to ${selectedGroup.name}`);
+      setMemberSuccess(`Added ${data.name}`);
+      triggerRefresh();
     } catch (err) {
       setMemberError(err.message);
     } finally {
@@ -155,55 +164,77 @@ export default function App() {
   // --- Logged Out View (Login / Signup) ---
   if (!user) {
     return (
-      <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4">
-        <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-8 shadow-xl">
-          <h1 className="text-2xl font-bold text-emerald-400 mb-1">
-            Expense Splitter
-          </h1>
-          <p className="text-slate-400 text-sm mb-6">
-            {isSignup ? "Create your account" : "Sign in to your account"}
-          </p>
+      <div className="min-h-screen bg-[#13100E] text-[#F3ECE1] flex items-center justify-center p-4">
+        <div className="w-full max-w-md bg-[#1C1815] border border-[#2E2721] rounded-2xl p-8 shadow-2xl">
+          <div className="mb-7">
+            <span className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#C9A96E]">
+              Private Ledger
+            </span>
+            <h1 className="text-3xl font-serif tracking-tight text-[#F7F1E8] mt-1.5">
+              Expense Splitter
+            </h1>
+            <p className="text-[#9E9386] text-sm mt-1.5">
+              {isSignup
+                ? "Create your account to manage shared expenses"
+                : "Sign in to access your groups and settlements"}
+            </p>
+          </div>
 
           {error && (
-            <div className="mb-4 p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-sm">
+            <div className="mb-4 p-3 rounded-lg bg-[#D47A7A]/10 border border-[#D47A7A]/30 text-[#E59898] text-sm">
               {error}
             </div>
           )}
 
           <form onSubmit={handleAuth} className="space-y-4">
             {isSignup && (
-              <input
-                type="text"
-                placeholder="Full Name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                required
-                className="w-full px-4 py-2.5 rounded-lg bg-slate-800 border border-slate-700 focus:outline-none focus:border-emerald-400"
-              />
+              <div>
+                <label className="block text-xs font-medium text-[#B5A99B] mb-1.5">
+                  Full Name
+                </label>
+                <input
+                  type="text"
+                  placeholder="Akshansh Jain"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  required
+                  className="w-full px-3.5 py-2.5 rounded-lg bg-[#14110F] border border-[#322B24] text-sm text-[#F3ECE1] placeholder:text-[#6B6157] focus:outline-none focus:border-[#C9A96E] transition"
+                />
+              </div>
             )}
-            <input
-              type="email"
-              placeholder="Email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              className="w-full px-4 py-2.5 rounded-lg bg-slate-800 border border-slate-700 focus:outline-none focus:border-emerald-400"
-            />
-            <input
-              type="password"
-              placeholder="Password (min 6 chars)"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              minLength={6}
-              className="w-full px-4 py-2.5 rounded-lg bg-slate-800 border border-slate-700 focus:outline-none focus:border-emerald-400"
-            />
+            <div>
+              <label className="block text-xs font-medium text-[#B5A99B] mb-1.5">
+                Email Address
+              </label>
+              <input
+                type="email"
+                placeholder="you@example.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+                className="w-full px-3.5 py-2.5 rounded-lg bg-[#14110F] border border-[#322B24] text-sm text-[#F3ECE1] placeholder:text-[#6B6157] focus:outline-none focus:border-[#C9A96E] transition"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-[#B5A99B] mb-1.5">
+                Password
+              </label>
+              <input
+                type="password"
+                placeholder="Minimum 6 characters"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                minLength={6}
+                className="w-full px-3.5 py-2.5 rounded-lg bg-[#14110F] border border-[#322B24] text-sm text-[#F3ECE1] placeholder:text-[#6B6157] focus:outline-none focus:border-[#C9A96E] transition"
+              />
+            </div>
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-semibold transition cursor-pointer"
+              className="w-full py-2.5 mt-2 rounded-lg bg-[#C9A96E] hover:bg-[#D7BA82] disabled:opacity-50 text-[#14110F] text-sm font-semibold tracking-wide transition cursor-pointer"
             >
-              {loading ? "Please wait..." : isSignup ? "Sign Up" : "Log In"}
+              {loading ? "Please wait..." : isSignup ? "Create Account" : "Sign In"}
             </button>
           </form>
 
@@ -212,172 +243,233 @@ export default function App() {
               setIsSignup(!isSignup);
               setError("");
             }}
-            className="mt-4 w-full text-sm text-slate-400 hover:text-emerald-400 transition cursor-pointer"
+            className="mt-5 w-full text-xs text-[#9E9386] hover:text-[#C9A96E] transition cursor-pointer"
           >
             {isSignup
-              ? "Already have an account? Log in"
-              : "Don't have an account? Sign up"}
+              ? "Already have an account? Sign in"
+              : "New here? Create an account"}
           </button>
         </div>
       </div>
     );
   }
 
-  // --- Group Workspace View (When a Group is Clicked) ---
+  // --- Wide 2-Column Group Workspace View ---
   if (selectedGroup) {
     return (
-      <div className="min-h-screen bg-slate-950 text-slate-100 p-6">
-        <div className="max-w-3xl mx-auto">
-          {/* Header */}
-          <div className="flex items-center justify-between mb-6 pb-4 border-b border-slate-800">
-            <div className="flex items-center gap-4">
+      <div className="min-h-screen bg-[#13100E] text-[#F3ECE1]">
+        {/* Warm Top Navigation Bar */}
+        <header className="bg-[#181411]/95 backdrop-blur border-b border-[#2B241E] sticky top-0 z-20">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+            <div className="flex items-center gap-3.5">
               <button
                 onClick={() => setSelectedGroup(null)}
-                className="px-3 py-1.5 text-sm rounded-lg bg-slate-800 hover:bg-slate-700 transition cursor-pointer"
+                className="px-3 py-1.5 text-xs font-medium rounded-lg border border-[#322B24] bg-[#1F1A17] hover:border-[#C9A96E]/50 text-[#D4C9BC] transition cursor-pointer"
               >
-                ← Back
+                ← Groups
               </button>
+              <div className="h-5 w-px bg-[#2E2721]" />
               <div>
-                <h1 className="text-2xl font-bold text-emerald-400">
+                <h1 className="text-xl font-serif tracking-tight text-[#F7F1E8] leading-tight">
                   {selectedGroup.name}
                 </h1>
-                <p className="text-xs text-slate-500 font-mono">
-                  Group #{selectedGroup.id.slice(0, 8)}
+                <p className="text-[11px] text-[#8A7F73] font-mono">
+                  #{selectedGroup.id.slice(0, 8)} · {members.length}{" "}
+                  {members.length === 1 ? "member" : "members"}
                 </p>
               </div>
             </div>
-            <button
-              onClick={handleLogout}
-              className="px-4 py-2 text-sm rounded-lg bg-slate-800 hover:bg-slate-700 transition cursor-pointer"
-            >
-              Log out
-            </button>
-          </div>
 
-          {/* Members Section */}
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 mb-6">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-lg font-semibold">Group Members</h2>
-              <span className="text-xs text-slate-400">
-                {members.length} {members.length === 1 ? "member" : "members"}
+            <div className="flex items-center gap-3">
+              <span className="hidden sm:inline text-xs text-[#9E9386]">
+                {user.name}
               </span>
-            </div>
-
-            {/* Member Pills */}
-            <div className="flex flex-wrap gap-2 mb-5">
-              {members.map((m) => (
-                <div
-                  key={m.id}
-                  className="px-3 py-1.5 rounded-full bg-slate-800 border border-slate-700 text-sm flex items-center gap-2"
-                >
-                  <span className="w-2 h-2 rounded-full bg-emerald-400" />
-                  <span className="font-medium">{m.name}</span>
-                  <span className="text-xs text-slate-400">({m.email})</span>
-                </div>
-              ))}
-            </div>
-
-            {/* Add Member Form */}
-            <form onSubmit={handleAddMember} className="flex gap-3">
-              <input
-                type="email"
-                placeholder="Add friend by their registered email..."
-                value={memberEmail}
-                onChange={(e) => setMemberEmail(e.target.value)}
-                required
-                className="flex-1 px-4 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm focus:outline-none focus:border-emerald-400"
-              />
               <button
-                type="submit"
-                disabled={addingMember}
-                className="px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 text-sm font-semibold transition cursor-pointer"
+                onClick={handleLogout}
+                className="px-3 py-1.5 text-xs font-medium rounded-lg border border-[#322B24] hover:border-[#C9A96E]/40 text-[#B5A99B] hover:text-[#F3ECE1] transition cursor-pointer"
               >
-                {addingMember ? "Adding..." : "+ Add Member"}
+                Sign out
               </button>
-            </form>
+            </div>
+          </div>
+        </header>
 
-            {memberError && (
-              <p className="mt-3 text-sm text-red-400">{memberError}</p>
-            )}
-            {memberSuccess && (
-              <p className="mt-3 text-sm text-emerald-400">{memberSuccess}</p>
+        <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6">
+          {/* Slim Horizontal Members Bar */}
+          <div className="bg-[#1C1815] border border-[#2E2721] rounded-xl px-4 py-3 mb-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#8A7F73] mr-1">
+                  Members
+                </span>
+                {members.map((m) => {
+                  const color = getMemberColor(m.id);
+                  return (
+                    <div
+                      key={m.id}
+                      title={m.email}
+                      className="pl-1.5 pr-3 py-1 rounded-full bg-[#14110F] border border-[#2E2721] text-xs flex items-center gap-1.5"
+                    >
+                      <span
+                        className={`w-5 h-5 rounded-full ${color.bg} ${color.text} border ${color.border} flex items-center justify-center text-[10px] font-semibold`}
+                      >
+                        {getSmartInitials(m.name)}
+                      </span>
+                      <span className="font-medium text-[#E5DDD2]">{m.name}</span>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowAddMember((prev) => !prev);
+                  setMemberError("");
+                  setMemberSuccess("");
+                }}
+                className="px-3 py-1.5 rounded-lg border border-[#C9A96E]/35 bg-[#C9A96E]/10 hover:bg-[#C9A96E]/20 text-xs font-medium text-[#DEC087] transition cursor-pointer"
+              >
+                {showAddMember ? "Close" : "+ Invite Member"}
+              </button>
+            </div>
+
+            {showAddMember && (
+              <div className="mt-3 pt-3 border-t border-[#2A241E]">
+                <form onSubmit={handleAddMember} className="flex gap-2">
+                  <input
+                    type="email"
+                    placeholder="Enter friend's registered email..."
+                    value={memberEmail}
+                    onChange={(e) => setMemberEmail(e.target.value)}
+                    required
+                    className="flex-1 px-3 py-1.5 rounded-lg bg-[#14110F] border border-[#322B24] text-sm text-[#F3ECE1] placeholder:text-[#6B6157] focus:outline-none focus:border-[#C9A96E]"
+                  />
+                  <button
+                    type="submit"
+                    disabled={addingMember}
+                    className="px-4 py-1.5 rounded-lg bg-[#C9A96E] hover:bg-[#D7BA82] disabled:opacity-50 text-[#14110F] text-xs font-semibold transition cursor-pointer"
+                  >
+                    {addingMember ? "Adding..." : "Add"}
+                  </button>
+                </form>
+                {memberError && (
+                  <p className="mt-2 text-xs text-[#E59898]">{memberError}</p>
+                )}
+                {memberSuccess && (
+                  <p className="mt-2 text-xs text-[#8DC4AC]">{memberSuccess}</p>
+                )}
+              </div>
             )}
           </div>
 
-          <ExpenseSection
-          groupId={selectedGroup.id}
-          members={members}
-          currentUser={user}
-          />
-        </div>
+          {/* 2-Column Horizontal Dashboard */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            {/* Left Column: Sticky Balances, Debt Graph & Settlements */}
+            <div className="lg:col-span-6 lg:sticky lg:top-22">
+              <BalancesAndGraph
+                groupId={selectedGroup.id}
+                refreshKey={refreshKey}
+                onSettled={triggerRefresh}
+              />
+            </div>
+
+            {/* Right Column: Unified Add Expense Card & Ledger History */}
+            <div className="lg:col-span-6">
+              <ExpenseSection
+                groupId={selectedGroup.id}
+                members={members}
+                currentUser={user}
+                refreshKey={refreshKey}
+                onDataChange={triggerRefresh}
+              />
+            </div>
+          </div>
+        </main>
       </div>
     );
   }
 
   // --- Logged In Dashboard (Groups List) ---
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 p-6">
-      <div className="max-w-2xl mx-auto">
-        <div className="flex items-center justify-between mb-8 pb-4 border-b border-slate-800">
+    <div className="min-h-screen bg-[#13100E] text-[#F3ECE1]">
+      <header className="bg-[#181411] border-b border-[#2B241E]">
+        <div className="max-w-3xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
           <div>
-            <h1 className="text-2xl font-bold text-emerald-400">
+            <h1 className="text-xl font-serif tracking-tight text-[#F7F1E8]">
               Expense Splitter
             </h1>
-            <p className="text-sm text-slate-400">
-              Logged in as <span className="text-slate-200">{user.name}</span> ({user.email})
+            <p className="text-xs text-[#8A7F73]">
+              {user.name} · {user.email}
             </p>
           </div>
           <button
             onClick={handleLogout}
-            className="px-4 py-2 text-sm rounded-lg bg-slate-800 hover:bg-slate-700 transition cursor-pointer"
+            className="px-3.5 py-1.5 text-xs font-medium rounded-lg border border-[#322B24] hover:border-[#C9A96E]/40 text-[#B5A99B] hover:text-[#F3ECE1] transition cursor-pointer"
           >
-            Log out
+            Sign out
           </button>
         </div>
+      </header>
 
-        {/* Create Group Form */}
-        <form onSubmit={handleCreateGroup} className="flex gap-3 mb-8">
-          <input
-            type="text"
-            placeholder="New group name (e.g., Rishikesh Trip, Wing Canteen)"
-            value={groupName}
-            onChange={(e) => setGroupName(e.target.value)}
-            className="flex-1 px-4 py-2.5 rounded-lg bg-slate-900 border border-slate-700 focus:outline-none focus:border-emerald-400"
-          />
-          <button
-            type="submit"
-            disabled={creatingGroup}
-            className="px-5 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-semibold transition cursor-pointer"
-          >
-            {creatingGroup ? "Creating..." : "+ Create Group"}
-          </button>
-        </form>
+      <main className="max-w-3xl mx-auto px-4 sm:px-6 py-8">
+        {/* Create Group Card */}
+        <div className="bg-[#1C1815] border border-[#2E2721] rounded-2xl p-6 mb-8">
+          <label className="block text-[10px] font-semibold uppercase tracking-[0.2em] text-[#C9A96E] mb-3">
+            Create New Group
+          </label>
+          <form onSubmit={handleCreateGroup} className="flex gap-2.5">
+            <input
+              type="text"
+              placeholder="e.g., Rishikesh Trip, Wing Canteen, Flat 402"
+              value={groupName}
+              onChange={(e) => setGroupName(e.target.value)}
+              className="flex-1 px-3.5 py-2.5 rounded-lg bg-[#14110F] border border-[#322B24] text-sm text-[#F3ECE1] placeholder:text-[#6B6157] focus:outline-none focus:border-[#C9A96E] transition"
+            />
+            <button
+              type="submit"
+              disabled={creatingGroup}
+              className="px-5 py-2.5 rounded-lg bg-[#C9A96E] hover:bg-[#D7BA82] disabled:opacity-50 text-[#14110F] text-sm font-semibold transition cursor-pointer"
+            >
+              {creatingGroup ? "Creating..." : "Create"}
+            </button>
+          </form>
+        </div>
 
         {/* Groups List */}
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="text-lg font-semibold">Your Groups</h2>
-          <span className="text-xs text-slate-500">{groups.length} total</span>
+        <div className="flex items-center justify-between mb-3 px-1">
+          <h2 className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#8A7F73]">
+            Your Groups
+          </h2>
+          <span className="text-xs text-[#6B6157]">{groups.length} total</span>
         </div>
 
         {groups.length === 0 ? (
-          <div className="p-8 rounded-xl bg-slate-900/50 border border-dashed border-slate-800 text-center text-slate-500 text-sm">
-            No groups yet. Create your first group above!
+          <div className="p-10 rounded-2xl bg-[#1C1815] border border-dashed border-[#322B24] text-center text-[#8A7F73] text-sm">
+            No groups yet. Create your first group above to get started.
           </div>
         ) : (
-          <div className="space-y-3">
+          <div className="space-y-2.5">
             {groups.map((g) => (
               <button
                 key={g.id}
                 onClick={() => setSelectedGroup(g)}
-                className="w-full text-left p-4 rounded-xl bg-slate-900 border border-slate-800 hover:border-emerald-500/50 transition flex items-center justify-between cursor-pointer"
+                className="w-full text-left px-5 py-4 rounded-xl bg-[#1C1815] border border-[#2E2721] hover:border-[#C9A96E]/55 transition flex items-center justify-between cursor-pointer group"
               >
-                <span className="font-medium text-slate-100">{g.name}</span>
-                <span className="text-xs text-slate-400">Open →</span>
+                <div>
+                  <span className="font-serif text-lg text-[#F7F1E8]">{g.name}</span>
+                  <p className="text-[11px] text-[#7D7267] font-mono mt-0.5">
+                    #{g.id.slice(0, 8)}
+                  </p>
+                </div>
+                <span className="text-xs font-medium text-[#9E9386] group-hover:text-[#C9A96E] transition">
+                  Open workspace →
+                </span>
               </button>
             ))}
           </div>
         )}
-      </div>
+      </main>
     </div>
   );
 }
