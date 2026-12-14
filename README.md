@@ -25,3 +25,23 @@ A full-stack web app for splitting shared expenses in IIT-R hostel life—a clea
 - Deployed web app with user accounts, groups, and equal/exact/percentage splits
 - Working Settle-Up flow that minimizes payments and records settlements
 - Clean GitHub repository with `README.md`, short project notes (tools used, what broke, what you learned), and a 2-minute demo video
+
+
+
+## My Proposed plan
+I am a first-year student and a beginner in web development. I want to build this project step by step and learn how the frontend, backend, and database work together.
+
+I plan to use React for the frontend, Node.js and Express for the backend, and Supabase for the database and authentication. I will first make the basic features work and then improve the app.
+
+- **Week 1 — Setup and Groups:** Learn the basics, plan the database tables, and work on signup/login and creating a group.
+- **Week 2 — Expenses:** Add expenses with equal, exact-amount, and percentage splits. Store amounts in paise and show the group’s expense history, with options to edit or delete expenses.
+- **Week 3 — Balances and Settle-Up:** Show who owes whom and use a greedy debt-simplification algorithm to suggest payments. Add a way to record settlements and make the app mobile-friendly.
+- **Week 4 — Testing and Demo:** Try the app with sample hostel or trip expenses, fix issues, deploy it, and record a short demo. If time allows, I may try UPI links or CSV export.
+
+### Learning Resources
+
+- [The Odin Project — Foundations](https://www.theodinproject.com/paths/foundations/courses/foundations) — web development basics.
+- [React Learn](https://react.dev/learn) — React frontend basics.
+- [Express Getting Started](https://expressjs.com/en/starter/installing.html) — backend routes with Express.
+- [Supabase Quickstart](https://supabase.com/docs/guides/getting-started) — database and authentication setup.
+- [Minimize Cash Flow Algorithm](https://www.geeksforgeeks.org/dsa/minimize-cash-flow-among-given-set-of-friends/) — background for the settle-up feature.
