@@ -25,3 +25,40 @@ A full-stack web app for splitting shared expenses in IIT-R hostel life—a clea
 - Deployed web app with user accounts, groups, and equal/exact/percentage splits
 - Working Settle-Up flow that minimizes payments and records settlements
 - Clean GitHub repository with `README.md`, short project notes (tools used, what broke, what you learned), and a 2-minute demo video
+
+
+## My Initial Contribution Plan
+
+### Objective
+My goal is to contribute to the Expense Splitter project by understanding its architecture and gradually developing its core features.
+
+### Proposed Approach
+
+**Week 1 — Understanding the Stack and Database**
+- Understand the basics of React, Node.js, Express, and MySQL.
+- Explore the project structure and overall application architecture.
+- Understand the database schema and relationships between users, groups, expenses, and splits.
+- Set up the development environment.
+
+**Week 2 — Expense Management**
+- Work on the expense creation functionality.
+- Understand and implement equal, exact amount, and percentage-based expense splitting.
+- Explore expense history and CRUD operations.
+
+**Week 3 — Balance Calculation and Settlement**
+- Understand how group balances are calculated.
+- Explore algorithms for minimizing the number of transactions.
+- Work on the settlement functionality and user interface.
+
+**Week 4 — Testing and Improvements**
+- Test the application with different expense scenarios.
+- Fix bugs and handle edge cases.
+- Improve the user interface and document the development process.
+
+### Contribution Goals
+- Make small, meaningful commits.
+- Follow the project's contribution guidelines.
+- Keep the code clean and maintainable.
+- Document important learnings and challenges during development.
+
+I look forward to learning, building, and contributing to this project.
