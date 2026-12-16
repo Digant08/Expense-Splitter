@@ -171,6 +171,7 @@ export function deleteMyAccount(
 export type GroupTypeDto = 'room' | 'trip' | 'mess' | 'club' | 'other';
 export type MemberRoleDto = 'admin' | 'member';
 export type InviteStatusDto = 'active' | 'expired' | 'revoked' | 'archived';
+export type FriendDirectionDto = 'accepted' | 'incoming' | 'outgoing';
 
 export interface MemberPreviewDto {
   user_id: string;
@@ -416,4 +417,344 @@ export function joinInvite(accessToken: string, code: string): Promise<GroupDeta
     method: 'POST',
     headers: authHeaders(accessToken),
   });
+}
+
+export interface FriendPeerDto {
+  friendship_id: string;
+  user_id: string;
+  email: string;
+  full_name: string;
+  upi_id: string | null;
+  avatar_url: string | null;
+  status: string;
+  direction: FriendDirectionDto;
+  direct_net_paise: number;
+  shared_groups_count: number;
+  created_at: string;
+}
+
+export interface FriendsOverviewDto {
+  friends: FriendPeerDto[];
+  incoming_requests: FriendPeerDto[];
+  outgoing_requests: FriendPeerDto[];
+  direct_net_paise: number;
+  direct_owed_to_you_paise: number;
+  direct_you_owe_paise: number;
+}
+
+export function fetchFriends(accessToken: string): Promise<FriendsOverviewDto> {
+  return requestJson<FriendsOverviewDto>('/friends', {
+    headers: authHeaders(accessToken),
+  });
+}
+
+export function sendFriendRequest(
+  accessToken: string,
+  email: string
+): Promise<FriendPeerDto> {
+  return requestJson<FriendPeerDto>('/friends', {
+    method: 'POST',
+    headers: authHeaders(accessToken),
+    body: JSON.stringify({ email }),
+  });
+}
+
+export function acceptFriendRequest(
+  accessToken: string,
+  friendshipId: string
+): Promise<FriendPeerDto> {
+  return requestJson<FriendPeerDto>(
+    `/friends/${encodeURIComponent(friendshipId)}/accept`,
+    {
+      method: 'POST',
+      headers: authHeaders(accessToken),
+    }
+  );
+}
+
+export function removeFriend(
+  accessToken: string,
+  friendshipId: string
+): Promise<{ removed: boolean; friendship_id: string }> {
+  return requestJson<{ removed: boolean; friendship_id: string }>(
+    `/friends/${encodeURIComponent(friendshipId)}`,
+    {
+      method: 'DELETE',
+      headers: authHeaders(accessToken),
+    }
+  );
+}
+
+export type ExpenseCategoryDto =
+  | 'food'
+  | 'groceries'
+  | 'travel'
+  | 'stay'
+  | 'utilities'
+  | 'entertainment'
+  | 'shopping'
+  | 'mess'
+  | 'health'
+  | 'other';
+
+export type SplitTypeDto = 'equal' | 'exact' | 'percentage' | 'shares';
+
+export interface ExpensePayerDto {
+  user_id: string;
+  full_name: string;
+  avatar_url: string | null;
+  amount_paise: number;
+}
+
+export interface ExpenseSplitDto {
+  user_id: string;
+  full_name: string;
+  avatar_url: string | null;
+  amount_paise: number;
+  percentage_bp: number | null;
+  shares: number | null;
+}
+
+export interface ExpenseSummaryDto {
+  id: string;
+  group_id: string | null;
+  group_name: string | null;
+  group_archived: boolean;
+  created_by: string;
+  creator_name: string;
+  description: string;
+  category: ExpenseCategoryDto;
+  split_type: SplitTypeDto;
+  amount_paise: number;
+  occurred_at: string;
+  notes: string;
+  has_receipt: boolean;
+  your_paid_paise: number;
+  your_owed_paise: number;
+  your_net_paise: number;
+  comment_count: number;
+  payers: ExpensePayerDto[];
+  splits: ExpenseSplitDto[];
+  created_at: string;
+  updated_at: string;
+  deleted_at: string | null;
+}
+
+export interface ExpenseCommentDto {
+  id: string;
+  expense_id: string;
+  author_id: string;
+  author_name: string;
+  author_avatar_url: string | null;
+  body: string;
+  can_delete: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ExpenseDetailDto extends ExpenseSummaryDto {
+  receipt_url: string | null;
+  comments: ExpenseCommentDto[];
+}
+
+export interface ExpenseListDto {
+  expenses: ExpenseSummaryDto[];
+  next_cursor: string | null;
+}
+
+export interface ExpenseCreatePayload {
+  group_id?: string | null;
+  description: string;
+  category: ExpenseCategoryDto;
+  split_type: SplitTypeDto;
+  amount_paise: number;
+  occurred_at: string;
+  notes?: string;
+  payers: Array<{ user_id: string; amount_paise: number }>;
+  splits: Array<{
+    user_id: string;
+    amount_paise?: number | null;
+    percentage_bp?: number | null;
+    shares?: number | null;
+  }>;
+  idempotency_key?: string | null;
+}
+
+export interface ExpenseUpdatePayload {
+  description?: string;
+  category?: ExpenseCategoryDto;
+  split_type?: SplitTypeDto;
+  amount_paise?: number;
+  occurred_at?: string;
+  notes?: string;
+  payers?: Array<{ user_id: string; amount_paise: number }>;
+  splits?: Array<{
+    user_id: string;
+    amount_paise?: number | null;
+    percentage_bp?: number | null;
+    shares?: number | null;
+  }>;
+}
+
+export interface ExpenseListFilters {
+  groupId?: string;
+  friendId?: string;
+  q?: string;
+  category?: ExpenseCategoryDto | '';
+  dateFrom?: string;
+  dateTo?: string;
+  cursor?: string | null;
+  limit?: number;
+}
+
+export function fetchExpenses(
+  accessToken: string,
+  filters: ExpenseListFilters = {}
+): Promise<ExpenseListDto> {
+  const params = new URLSearchParams();
+  if (filters.groupId) params.set('group_id', filters.groupId);
+  if (filters.friendId) params.set('friend_id', filters.friendId);
+  if (filters.q?.trim()) params.set('q', filters.q.trim());
+  if (filters.category) params.set('category', filters.category);
+  if (filters.dateFrom) params.set('date_from', filters.dateFrom);
+  if (filters.dateTo) params.set('date_to', filters.dateTo);
+  if (filters.cursor) params.set('cursor', filters.cursor);
+  if (filters.limit) params.set('limit', String(filters.limit));
+  const qs = params.toString();
+  return requestJson<ExpenseListDto>(qs ? `/expenses?${qs}` : '/expenses', {
+    headers: authHeaders(accessToken),
+  });
+}
+
+export function createExpense(
+  accessToken: string,
+  payload: ExpenseCreatePayload,
+  idempotencyKey?: string
+): Promise<ExpenseDetailDto> {
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${accessToken}`,
+  };
+  if (idempotencyKey) {
+    headers['Idempotency-Key'] = idempotencyKey;
+  }
+  return requestJson<ExpenseDetailDto>('/expenses', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(payload),
+  });
+}
+
+export function fetchExpenseDetail(
+  accessToken: string,
+  expenseId: string,
+  includeDeleted = false
+): Promise<ExpenseDetailDto> {
+  const qs = includeDeleted ? '?include_deleted=true' : '';
+  return requestJson<ExpenseDetailDto>(
+    `/expenses/${encodeURIComponent(expenseId)}${qs}`,
+    {
+      headers: authHeaders(accessToken),
+    }
+  );
+}
+
+export function updateExpense(
+  accessToken: string,
+  expenseId: string,
+  payload: ExpenseUpdatePayload
+): Promise<ExpenseDetailDto> {
+  return requestJson<ExpenseDetailDto>(`/expenses/${encodeURIComponent(expenseId)}`, {
+    method: 'PATCH',
+    headers: authHeaders(accessToken),
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteExpense(
+  accessToken: string,
+  expenseId: string
+): Promise<ExpenseDetailDto> {
+  return requestJson<ExpenseDetailDto>(`/expenses/${encodeURIComponent(expenseId)}`, {
+    method: 'DELETE',
+    headers: authHeaders(accessToken),
+  });
+}
+
+export function restoreExpense(
+  accessToken: string,
+  expenseId: string
+): Promise<ExpenseDetailDto> {
+  return requestJson<ExpenseDetailDto>(
+    `/expenses/${encodeURIComponent(expenseId)}/restore`,
+    {
+      method: 'POST',
+      headers: authHeaders(accessToken),
+    }
+  );
+}
+
+export function uploadExpenseReceipt(
+  accessToken: string,
+  expenseId: string,
+  file: File
+): Promise<ExpenseDetailDto> {
+  const form = new FormData();
+  form.append('file', file);
+  return requestJson<ExpenseDetailDto>(
+    `/expenses/${encodeURIComponent(expenseId)}/receipt`,
+    {
+      method: 'POST',
+      headers: authHeaders(accessToken),
+      body: form,
+    }
+  );
+}
+
+export function removeExpenseReceipt(
+  accessToken: string,
+  expenseId: string
+): Promise<ExpenseDetailDto> {
+  return requestJson<ExpenseDetailDto>(
+    `/expenses/${encodeURIComponent(expenseId)}/receipt`,
+    {
+      method: 'DELETE',
+      headers: authHeaders(accessToken),
+    }
+  );
+}
+
+export function addExpenseComment(
+  accessToken: string,
+  expenseId: string,
+  body: string
+): Promise<ExpenseCommentDto> {
+  return requestJson<ExpenseCommentDto>(
+    `/expenses/${encodeURIComponent(expenseId)}/comments`,
+    {
+      method: 'POST',
+      headers: authHeaders(accessToken),
+      body: JSON.stringify({ body }),
+    }
+  );
+}
+
+export async function deleteExpenseComment(
+  accessToken: string,
+  expenseId: string,
+  commentId: string
+): Promise<void> {
+  const res = await fetch(
+    `${getApiBaseUrl()}/expenses/${encodeURIComponent(expenseId)}/comments/${encodeURIComponent(commentId)}`,
+    {
+      method: 'DELETE',
+      headers: authHeaders(accessToken),
+    }
+  );
+  if (!res.ok) {
+    throw new ApiClientError(
+      res.status,
+      `http_${res.status}`,
+      'Unable to delete comment.'
+    );
+  }
 }
