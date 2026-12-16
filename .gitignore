@@ -148,6 +148,30 @@ vite.config.ts.timestamp-*
 # Astro generated types
 .astro/
 
+# Python & Backend
+.venv/
+__pycache__/
+*.py[cod]
+*.db
+*.db-journal
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/
+
+# Vite / Playwright / Build outputs
+dev-dist/
+playwright-report/
+test-results/
+.env.local
+.env.*.local
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.swp
+
+
 # Turbo Repo (https://turborepo.dev/)
 .turbo
 
