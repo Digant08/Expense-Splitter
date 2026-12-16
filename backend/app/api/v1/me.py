@@ -6,7 +6,7 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, File, UploadFile
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import (
@@ -16,10 +16,25 @@ from app.core.auth import (
     get_supabase_admin,
 )
 from app.core.config import Settings, get_settings
+from app.core.errors import ApiError
 from app.core.media import validate_and_read_image_upload
 from app.core.rate_limit import rate_limit_dependency
-from app.db.models import Group, GroupMember, Invite, Profile
+from app.db.models import (
+    Comment,
+    Expense,
+    ExpensePayer,
+    ExpenseSplit,
+    Friendship,
+    Group,
+    GroupMember,
+    Invite,
+    Profile,
+)
 from app.db.session import get_db
+from app.domain.balances import (
+    compute_direct_friend_balances,
+    compute_group_balances_map,
+)
 
 router = APIRouter(prefix="/me", tags=["me"])
 
@@ -214,6 +229,11 @@ async def export_my_data(
             )
         )
     ).all()
+    expenses = (
+        await db.scalars(
+            select(Expense).where(Expense.created_by == uid, Expense.deleted_at.is_(None))
+        )
+    ).all()
 
     return DataExportOut(
         exported_at=datetime.now(UTC),
@@ -221,7 +241,7 @@ async def export_my_data(
         profile=_to_profile_out(current_user.profile),
         summary={
             "groups_count": len(memberships),
-            "expenses_created_count": 0,
+            "expenses_created_count": len(expenses),
             "settlements_count": 0,
         },
         memberships=[
@@ -232,7 +252,16 @@ async def export_my_data(
             }
             for item in memberships
         ],
-        expenses=[],
+        expenses=[
+            {
+                "id": str(item.id),
+                "description": item.description,
+                "amount_paise": item.amount_paise,
+                "split_type": item.split_type,
+                "occurred_at": item.occurred_at.isoformat(),
+            }
+            for item in expenses
+        ],
         settlements=[],
     )
 
@@ -241,6 +270,14 @@ async def _user_has_ledger_references(db: AsyncSession, user_id: UUID) -> bool:
     checks = (
         select(func.count()).select_from(Group).where(Group.created_by == user_id),
         select(func.count()).select_from(Invite).where(Invite.created_by == user_id),
+        select(func.count()).select_from(Expense).where(Expense.created_by == user_id),
+        select(func.count())
+        .select_from(ExpensePayer)
+        .where(ExpensePayer.user_id == user_id),
+        select(func.count())
+        .select_from(ExpenseSplit)
+        .where(ExpenseSplit.user_id == user_id),
+        select(func.count()).select_from(Comment).where(Comment.author_id == user_id),
     )
     for stmt in checks:
         count = await db.scalar(stmt)
@@ -264,6 +301,43 @@ async def delete_my_account(
     uid = current_user.id
     profile = current_user.profile
 
+    active_group_ids = (
+        await db.scalars(
+            select(GroupMember.group_id).where(
+                GroupMember.user_id == uid,
+                GroupMember.deleted_at.is_(None),
+            )
+        )
+    ).all()
+    group_balances = await compute_group_balances_map(db, active_group_ids)
+    for gid in active_group_ids:
+        if group_balances.get(gid, {}).get(uid, 0) != 0:
+            raise ApiError(
+                409,
+                "outstanding_balance",
+                "Settle all outstanding group balances before deleting your account.",
+            )
+
+    friend_rows = (
+        await db.scalars(
+            select(Friendship).where(
+                Friendship.deleted_at.is_(None),
+                or_(Friendship.requester_id == uid, Friendship.addressee_id == uid),
+            )
+        )
+    ).all()
+    peer_ids = [
+        row.addressee_id if row.requester_id == uid else row.requester_id
+        for row in friend_rows
+    ]
+    direct_balances = await compute_direct_friend_balances(db, uid, peer_ids)
+    if any(bal != 0 for bal in direct_balances.values()):
+        raise ApiError(
+            409,
+            "outstanding_balance",
+            "Settle all outstanding friend balances before deleting your account.",
+        )
+
     avatar_path = _extract_storage_object_path(profile.avatar_url, settings.SUPABASE_URL)
     if avatar_path:
         await admin_client.delete_avatar_prefix(avatar_path)
@@ -281,6 +355,11 @@ async def delete_my_account(
         await db.flush()
         return DeleteAccountOut(deleted=True, anonymized_ledger_history=True)
 
+    await db.execute(
+        delete(Friendship).where(
+            or_(Friendship.requester_id == uid, Friendship.addressee_id == uid)
+        )
+    )
     await db.execute(delete(GroupMember).where(GroupMember.user_id == uid))
     await db.delete(profile)
     await db.flush()
