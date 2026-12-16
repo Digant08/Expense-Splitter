@@ -4,6 +4,8 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.v1.expenses import router as expenses_router
+from app.api.v1.friends import router as friends_router
 from app.api.v1.groups import invites_router
 from app.api.v1.groups import router as groups_router
 from app.api.v1.health import router as health_router
@@ -47,6 +49,8 @@ def create_app() -> FastAPI:
     application.include_router(me_router, prefix="/api/v1")
     application.include_router(groups_router, prefix="/api/v1")
     application.include_router(invites_router, prefix="/api/v1")
+    application.include_router(friends_router, prefix="/api/v1")
+    application.include_router(expenses_router, prefix="/api/v1")
 
     return application
 

@@ -16,6 +16,7 @@ from app.core.rate_limit import rate_limit_dependency
 from app.core.validators import CleanEmail
 from app.db.models import Group, GroupMember, Invite, Profile
 from app.db.session import get_db
+from app.domain.balances import compute_group_balances_map, compute_group_spend_map
 
 router = APIRouter(prefix="/groups", tags=["groups"])
 invites_router = APIRouter(prefix="/invites", tags=["invites"])
@@ -315,6 +316,10 @@ async def _build_group_detail(
         )
     ).all()
 
+    balances_map = await compute_group_balances_map(db, [group.id])
+    spend_map = await compute_group_spend_map(db, [group.id])
+    group_balances = balances_map.get(group.id, {})
+
     members = [
         GroupMemberOut(
             user_id=profile.id,
@@ -323,7 +328,7 @@ async def _build_group_detail(
             upi_id=profile.upi_id,
             avatar_url=profile.avatar_url,
             role=membership.role,
-            net_paise=0,
+            net_paise=group_balances.get(profile.id, 0),
             joined_at=membership.created_at,
         )
         for membership, profile in member_rows
@@ -348,8 +353,8 @@ async def _build_group_detail(
         created_at=group.created_at,
         updated_at=group.updated_at,
         my_role=caller_membership.role,
-        my_net_paise=0,
-        total_spend_paise=0,
+        my_net_paise=group_balances.get(caller_membership.user_id, 0),
+        total_spend_paise=spend_map.get(group.id, 0),
         members=members,
         invites=[_to_invite_out(inv, group) for inv in invites],
     )
@@ -386,7 +391,23 @@ async def list_my_groups(
         ]
     )
 
+    all_group_ids = [group.id for group, _ in rows]
+    balances_map = await compute_group_balances_map(db, all_group_ids)
+
+    total_net_paise = 0
+    you_are_owed_paise = 0
+    you_owe_paise = 0
+    for gid in all_group_ids:
+        net = balances_map.get(gid, {}).get(current_user.id, 0)
+        total_net_paise += net
+        if net > 0:
+            you_are_owed_paise += net
+        elif net < 0:
+            you_owe_paise += -net
+
     visible_ids = [group.id for group, _ in filtered_rows]
+    spend_map = await compute_group_spend_map(db, visible_ids)
+
     previews_by_group: dict[UUID, list[MemberPreviewOut]] = defaultdict(list)
     if visible_ids:
         member_profile_rows = (
@@ -421,8 +442,8 @@ async def list_my_groups(
             created_at=group.created_at,
             updated_at=group.updated_at,
             my_role=membership.role,
-            my_net_paise=0,
-            total_spend_paise=0,
+            my_net_paise=balances_map.get(group.id, {}).get(current_user.id, 0),
+            total_spend_paise=spend_map.get(group.id, 0),
             member_count=len(previews_by_group.get(group.id, ())),
             preview_members=previews_by_group.get(group.id, [])[:5],
         )
@@ -431,9 +452,9 @@ async def list_my_groups(
 
     return GroupsOverviewOut(
         groups=summaries,
-        total_net_paise=0,
-        you_are_owed_paise=0,
-        you_owe_paise=0,
+        total_net_paise=total_net_paise,
+        you_are_owed_paise=you_are_owed_paise,
+        you_owe_paise=you_owe_paise,
         active_groups_count=active_count,
         archived_groups_count=archived_count,
     )
@@ -576,8 +597,17 @@ async def leave_group(
     current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> LeaveGroupOut:
-    """Allow an active member to leave while preserving at least one admin."""
+    """Allow an active member to leave only when their group balance is zero."""
     group, membership = await _require_group_membership(db, group_id, current_user.id)
+    balances_map = await compute_group_balances_map(db, [group.id])
+    my_balance = balances_map.get(group.id, {}).get(current_user.id, 0)
+    if my_balance != 0:
+        raise ApiError(
+            409,
+            "nonzero_balance",
+            "Settle your group balance to ₹0.00 before leaving this group.",
+            details={"net_paise": my_balance},
+        )
 
     if membership.role == "admin":
         await _ensure_another_admin_remains(
@@ -712,6 +742,16 @@ async def remove_group_member(
     )
     if target is None:
         raise ApiError(404, "member_not_found", "Group member was not found.")
+
+    balances_map = await compute_group_balances_map(db, [group.id])
+    target_balance = balances_map.get(group.id, {}).get(member_user_id, 0)
+    if target_balance != 0:
+        raise ApiError(
+            409,
+            "nonzero_balance",
+            "A member can only be removed once their balance is ₹0.00.",
+            details={"net_paise": target_balance},
+        )
 
     if target.role == "admin":
         await _ensure_another_admin_remains(
