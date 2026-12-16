@@ -4,7 +4,7 @@ import { MotionConfig } from 'framer-motion';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ToastProvider } from './components/ui';
-import { AuthProvider, GuestOnlyRoute } from './context/AuthContext';
+import { AuthProvider, GuestOnlyRoute, ProtectedRoute } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { LegalPage } from './pages/LegalPage';
 import { WelcomePage } from './pages/WelcomePage';
@@ -12,17 +12,32 @@ import { WelcomePage } from './pages/WelcomePage';
 const AuthCallbackPage = lazy(() =>
   import('./pages/AuthCallbackPage').then((m) => ({ default: m.AuthCallbackPage }))
 );
+const DashboardPage = lazy(() =>
+  import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage }))
+);
 const ForgotPasswordPage = lazy(() =>
   import('./pages/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage }))
 );
 const FoundationPage = lazy(() =>
   import('./pages/FoundationPage').then((m) => ({ default: m.FoundationPage }))
 );
+const GroupDetailPage = lazy(() =>
+  import('./pages/GroupDetailPage').then((m) => ({ default: m.GroupDetailPage }))
+);
+const GroupsPage = lazy(() =>
+  import('./pages/GroupsPage').then((m) => ({ default: m.GroupsPage }))
+);
+const JoinInvitePage = lazy(() =>
+  import('./pages/JoinInvitePage').then((m) => ({ default: m.JoinInvitePage }))
+);
 const LoginPage = lazy(() =>
   import('./pages/LoginPage').then((m) => ({ default: m.LoginPage }))
 );
 const ResetPasswordPage = lazy(() =>
   import('./pages/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage }))
+);
+const SettingsPage = lazy(() =>
+  import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage }))
 );
 const SignupPage = lazy(() =>
   import('./pages/SignupPage').then((m) => ({ default: m.SignupPage }))
@@ -100,6 +115,54 @@ export function AppRoutes() {
         />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/auth/callback" element={<AuthCallbackPage />} />
+        <Route
+          path="/dashboard"
+          element={
+            <ProtectedRoute>
+              <DashboardPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/groups"
+          element={
+            <ProtectedRoute>
+              <GroupsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/groups/:groupId"
+          element={
+            <ProtectedRoute>
+              <GroupDetailPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/join"
+          element={
+            <ProtectedRoute>
+              <JoinInvitePage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/join/:code"
+          element={
+            <ProtectedRoute>
+              <JoinInvitePage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/settings"
+          element={
+            <ProtectedRoute>
+              <SettingsPage />
+            </ProtectedRoute>
+          }
+        />
         <Route path="/foundation" element={<FoundationPage />} />
         <Route path="/privacy" element={<LegalPage doc="privacy" />} />
         <Route path="/terms" element={<LegalPage doc="terms" />} />
