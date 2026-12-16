@@ -2,11 +2,13 @@ from datetime import datetime
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
     Index,
+    Integer,
     String,
     Text,
     UniqueConstraint,
@@ -95,3 +97,132 @@ class Invite(Base, TimestampSoftDeleteMixin):
     revoked_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+
+
+class Friendship(Base, TimestampSoftDeleteMixin):
+    """1:1 friendship relation between two users."""
+
+    __tablename__ = "friendships"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending', 'accepted', 'blocked')",
+            name="ck_friendships_status",
+        ),
+        CheckConstraint("requester_id <> addressee_id", name="ck_friendships_distinct"),
+        UniqueConstraint("requester_id", "addressee_id", name="uq_friendships_pair"),
+        Index("idx_friendships_requester_id", "requester_id"),
+        Index("idx_friendships_addressee_id", "addressee_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    requester_id: Mapped[UUID] = mapped_column(
+        Uuid, ForeignKey("profiles.id", ondelete="CASCADE"), nullable=False
+    )
+    addressee_id: Mapped[UUID] = mapped_column(
+        Uuid, ForeignKey("profiles.id", ondelete="CASCADE"), nullable=False
+    )
+    status: Mapped[str] = mapped_column(String(20), nullable=False)
+
+
+class Expense(Base, TimestampSoftDeleteMixin):
+    """Shared expense stored strictly in integer paise (BigInteger)."""
+
+    __tablename__ = "expenses"
+    __table_args__ = (
+        CheckConstraint("amount_paise > 0", name="ck_expenses_amount_positive"),
+        CheckConstraint(
+            "split_type IN ('equal', 'exact', 'percentage', 'shares')",
+            name="ck_expenses_split_type",
+        ),
+        Index("idx_expenses_group_date", "group_id", "occurred_at"),
+        Index("idx_expenses_created_by", "created_by"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    group_id: Mapped[UUID | None] = mapped_column(
+        Uuid, ForeignKey("groups.id", ondelete="CASCADE"), nullable=True
+    )
+    created_by: Mapped[UUID] = mapped_column(
+        Uuid, ForeignKey("profiles.id", ondelete="RESTRICT"), nullable=False
+    )
+    description: Mapped[str] = mapped_column(String(200), nullable=False)
+    category: Mapped[str] = mapped_column(String(40), nullable=False)
+    split_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    amount_paise: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    notes: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    receipt_path: Mapped[str | None] = mapped_column(Text, nullable=True)
+    idempotency_key: Mapped[str | None] = mapped_column(
+        String(128), unique=True, nullable=True
+    )
+
+
+class ExpensePayer(Base, TimestampSoftDeleteMixin):
+    """One or more payers contributing integer paise to an expense."""
+
+    __tablename__ = "expense_payers"
+    __table_args__ = (
+        CheckConstraint("amount_paise > 0", name="ck_expense_payers_positive"),
+        UniqueConstraint("expense_id", "user_id", name="uq_expense_payers_pair"),
+        Index("idx_expense_payers_expense_id", "expense_id"),
+        Index("idx_expense_payers_user_id", "user_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    expense_id: Mapped[UUID] = mapped_column(
+        Uuid, ForeignKey("expenses.id", ondelete="CASCADE"), nullable=False
+    )
+    user_id: Mapped[UUID] = mapped_column(
+        Uuid, ForeignKey("profiles.id", ondelete="RESTRICT"), nullable=False
+    )
+    amount_paise: Mapped[int] = mapped_column(BigInteger, nullable=False)
+
+
+class ExpenseSplit(Base, TimestampSoftDeleteMixin):
+    """Per-participant split obligation in integer paise."""
+
+    __tablename__ = "expense_splits"
+    __table_args__ = (
+        CheckConstraint("amount_paise > 0", name="ck_expense_splits_positive"),
+        CheckConstraint(
+            "percentage_bp IS NULL OR percentage_bp > 0",
+            name="ck_expense_splits_bp_positive",
+        ),
+        CheckConstraint(
+            "shares IS NULL OR shares > 0",
+            name="ck_expense_splits_shares_positive",
+        ),
+        UniqueConstraint("expense_id", "user_id", name="uq_expense_splits_pair"),
+        Index("idx_expense_splits_expense_id", "expense_id"),
+        Index("idx_expense_splits_user_id", "user_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    expense_id: Mapped[UUID] = mapped_column(
+        Uuid, ForeignKey("expenses.id", ondelete="CASCADE"), nullable=False
+    )
+    user_id: Mapped[UUID] = mapped_column(
+        Uuid, ForeignKey("profiles.id", ondelete="RESTRICT"), nullable=False
+    )
+    amount_paise: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    percentage_bp: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    shares: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+class Comment(Base, TimestampSoftDeleteMixin):
+    """Discussion comment attached to an expense."""
+
+    __tablename__ = "comments"
+    __table_args__ = (
+        Index("idx_comments_expense_id", "expense_id"),
+        Index("idx_comments_author_id", "author_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    expense_id: Mapped[UUID] = mapped_column(
+        Uuid, ForeignKey("expenses.id", ondelete="CASCADE"), nullable=False
+    )
+    author_id: Mapped[UUID] = mapped_column(
+        Uuid, ForeignKey("profiles.id", ondelete="RESTRICT"), nullable=False
+    )
+    body: Mapped[str] = mapped_column(Text, nullable=False)

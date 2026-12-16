@@ -1,4 +1,5 @@
 import asyncio
+from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
@@ -9,7 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from alembic import command
-from app.db.models import Group, GroupMember, Profile
+from app.db.models import Expense, Group, GroupMember, Profile
 from app.db.session import build_engine
 
 
@@ -22,7 +23,7 @@ def _run_alembic_upgrade(db_url: str) -> None:
 
 
 @pytest.mark.asyncio
-async def test_alembic_creates_core_tables_and_enforces_constraints(
+async def test_alembic_creates_tables_and_enforces_constraints(
     tmp_path: Path,
 ) -> None:
     db_file = tmp_path / "migration_test.db"
@@ -36,7 +37,17 @@ async def test_alembic_creates_core_tables_and_enforces_constraints(
                 lambda sync_conn: set(inspect(sync_conn).get_table_names())
             )
 
-        expected = {"profiles", "groups", "group_members", "invites"}
+        expected = {
+            "profiles",
+            "groups",
+            "group_members",
+            "invites",
+            "friendships",
+            "expenses",
+            "expense_payers",
+            "expense_splits",
+            "comments",
+        }
         assert expected.issubset(table_names)
 
         session_maker = async_sessionmaker(
@@ -84,15 +95,19 @@ async def test_alembic_creates_core_tables_and_enforces_constraints(
                 await session.commit()
             await session.rollback()
 
-            # Invalid group_type must violate CHECK constraint
-            bad_group = Group(
+            # Non-positive amount_paise must violate CHECK constraint
+            bad_expense = Expense(
                 id=uuid4(),
-                name="Invalid Type",
-                group_type="unknown",
-                simplify_debts=True,
+                group_id=group_id,
                 created_by=user_id,
+                description="Invalid",
+                category="food",
+                split_type="equal",
+                amount_paise=0,
+                occurred_at=datetime.now(UTC),
+                notes="",
             )
-            session.add(bad_group)
+            session.add(bad_expense)
             with pytest.raises(IntegrityError):
                 await session.commit()
             await session.rollback()
