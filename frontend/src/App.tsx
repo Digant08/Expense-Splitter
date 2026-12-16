@@ -15,11 +15,17 @@ const AuthCallbackPage = lazy(() =>
 const DashboardPage = lazy(() =>
   import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage }))
 );
+const ExpenseDetailPage = lazy(() =>
+  import('./pages/ExpenseDetailPage').then((m) => ({ default: m.ExpenseDetailPage }))
+);
 const ForgotPasswordPage = lazy(() =>
   import('./pages/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage }))
 );
 const FoundationPage = lazy(() =>
   import('./pages/FoundationPage').then((m) => ({ default: m.FoundationPage }))
+);
+const FriendsPage = lazy(() =>
+  import('./pages/FriendsPage').then((m) => ({ default: m.FriendsPage }))
 );
 const GroupDetailPage = lazy(() =>
   import('./pages/GroupDetailPage').then((m) => ({ default: m.GroupDetailPage }))
@@ -152,6 +158,22 @@ export function AppRoutes() {
           element={
             <ProtectedRoute>
               <JoinInvitePage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/friends"
+          element={
+            <ProtectedRoute>
+              <FriendsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/expenses/:expenseId"
+          element={
+            <ProtectedRoute>
+              <ExpenseDetailPage />
             </ProtectedRoute>
           }
         />

@@ -1,13 +1,15 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowRight, IndianRupee, Link2, Plus, Users } from 'lucide-react';
+import { ArrowRight, IndianRupee, Link2, Plus, UserPlus, Users } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
+import { ExpenseFormSheet } from '../components/expenses/ExpenseFormSheet';
+import { ExpenseRowCard } from '../components/expenses/ExpenseRowCard';
 import { BalanceLabel } from '../components/groups/BalanceLabel';
 import { CreateGroupSheet } from '../components/groups/CreateGroupSheet';
 import { AppShell } from '../components/layout/AppShell';
 import { Avatar, AvatarStack, Button, Card, SkeletonCard } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
-import { fetchGroups } from '../lib/api';
+import { fetchExpenses, fetchFriends, fetchGroups } from '../lib/api';
 import { formatINR } from '../lib/format';
 import { getGroupTypeMeta } from '../lib/groupTypes';
 
@@ -16,6 +18,7 @@ export function DashboardPage() {
     useAuth();
   const navigate = useNavigate();
   const [createGroupOpen, setCreateGroupOpen] = useState(false);
+  const [expenseSheetOpen, setExpenseSheetOpen] = useState(false);
 
   const groupsQuery = useQuery({
     queryKey: ['groups', false],
@@ -26,8 +29,36 @@ export function DashboardPage() {
     enabled: Boolean(accessToken),
   });
 
+  const friendsQuery = useQuery({
+    queryKey: ['friends'],
+    queryFn: () => {
+      if (!accessToken) throw new Error('Not authenticated');
+      return fetchFriends(accessToken);
+    },
+    enabled: Boolean(accessToken),
+  });
+
+  const recentExpensesQuery = useQuery({
+    queryKey: ['expenses', 'dashboard'],
+    queryFn: () => {
+      if (!accessToken) throw new Error('Not authenticated');
+      return fetchExpenses(accessToken, { limit: 4 });
+    },
+    enabled: Boolean(accessToken),
+  });
+
+  const groupsNet = groupsQuery.data?.total_net_paise ?? 0;
+  const friendsNet = friendsQuery.data?.direct_net_paise ?? 0;
+  const overallNetPaise = groupsNet + friendsNet;
+  const youAreOwedPaise =
+    (groupsQuery.data?.you_are_owed_paise ?? 0) +
+    (friendsQuery.data?.direct_owed_to_you_paise ?? 0);
+  const youOwePaise =
+    (groupsQuery.data?.you_owe_paise ?? 0) +
+    (friendsQuery.data?.direct_you_owe_paise ?? 0);
   const activeGroups = groupsQuery.data?.groups ?? [];
-  const totalNetPaise = groupsQuery.data?.total_net_paise ?? 0;
+  const acceptedFriends = friendsQuery.data?.friends ?? [];
+  const canQuickAddExpense = activeGroups.length > 0 || acceptedFriends.length > 0;
 
   return (
     <AppShell>
@@ -36,10 +67,20 @@ export function DashboardPage() {
           <div>
             <h1 className="font-display text-2xl font-bold sm:text-3xl">Dashboard</h1>
             <p className="text-sm text-[var(--text-muted)]">
-              Create groups, invite members, and manage your SplitIt account.
+              Track group and friend balances in ₹.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
+            {canQuickAddExpense && (
+              <Button
+                variant="primary"
+                size="md"
+                leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+                onClick={() => setExpenseSheetOpen(true)}
+              >
+                Add expense
+              </Button>
+            )}
             <Button
               variant="secondary"
               size="md"
@@ -49,7 +90,7 @@ export function DashboardPage() {
               Join invite
             </Button>
             <Button
-              variant="primary"
+              variant={canQuickAddExpense ? 'secondary' : 'primary'}
               size="md"
               leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
               onClick={() => setCreateGroupOpen(true)}
@@ -94,8 +135,16 @@ export function DashboardPage() {
                       Overall net balance
                     </p>
                     <p className="font-display text-2xl font-bold tabular-nums text-[var(--text-hero)]">
-                      {formatINR(totalNetPaise)}
+                      {formatINR(overallNetPaise)}
                     </p>
+                    <div className="mt-1 flex flex-wrap gap-3 text-[11px]">
+                      <span className="font-semibold text-[var(--positive-fg)]">
+                        Owed to you: {formatINR(youAreOwedPaise)}
+                      </span>
+                      <span className="font-semibold text-[var(--negative-fg)]">
+                        You owe: {formatINR(youOwePaise)}
+                      </span>
+                    </div>
                   </div>
                 </div>
 
@@ -143,13 +192,13 @@ export function DashboardPage() {
                         : 'groups'}
                     </p>
                     <p className="text-xs">
-                      <BalanceLabel paise={totalNetPaise} />
+                      <BalanceLabel paise={groupsNet} />
                     </p>
                   </Card>
                 </Link>
 
                 <Link
-                  to="/settings"
+                  to="/friends"
                   className="theme-focus block rounded-[var(--radius-card)]"
                 >
                   <Card
@@ -157,16 +206,20 @@ export function DashboardPage() {
                     className="h-full space-y-1.5 transition-colors hover:border-[var(--border-strong)]"
                   >
                     <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
-                      <span className="font-semibold">Account &amp; UPI Profile</span>
+                      <span className="inline-flex items-center gap-1.5 font-semibold">
+                        <UserPlus className="h-4 w-4" aria-hidden="true" />
+                        <span>Friends (1:1)</span>
+                      </span>
                       <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                     </div>
                     <p className="font-display text-xl font-bold">
-                      {profile.upi_id ? 'UPI Ready' : 'Set up UPI ID'}
+                      {friendsQuery.data?.friends.length ?? 0}{' '}
+                      {(friendsQuery.data?.friends.length ?? 0) === 1
+                        ? 'friend'
+                        : 'friends'}
                     </p>
-                    <p className="text-xs text-[var(--text-muted)]">
-                      {profile.upi_id
-                        ? `Default handle: ${profile.upi_id}`
-                        : 'Configure your UPI handle, avatar, and theme.'}
+                    <p className="text-xs">
+                      <BalanceLabel paise={friendsNet} zeroLabel="Settled 1:1" />
                     </p>
                   </Card>
                 </Link>
@@ -251,6 +304,29 @@ export function DashboardPage() {
                   </div>
                 )}
               </section>
+
+              {(recentExpensesQuery.data?.expenses.length ?? 0) > 0 && (
+                <section aria-labelledby="recent-expenses-heading" className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2
+                      id="recent-expenses-heading"
+                      className="font-display text-lg font-bold"
+                    >
+                      Recent expenses
+                    </h2>
+                  </div>
+                  <div className="space-y-3">
+                    {recentExpensesQuery.data?.expenses.map((item) => (
+                      <ExpenseRowCard
+                        key={item.id}
+                        expense={item}
+                        currentUserId={profile.id}
+                        showGroupBadge
+                      />
+                    ))}
+                  </div>
+                </section>
+              )}
             </>
           )
         )}
@@ -260,6 +336,13 @@ export function DashboardPage() {
         open={createGroupOpen}
         onClose={() => setCreateGroupOpen(false)}
         onCreated={(group) => navigate(`/groups/${group.id}`)}
+      />
+
+      <ExpenseFormSheet
+        open={expenseSheetOpen}
+        onClose={() => setExpenseSheetOpen(false)}
+        availableGroups={activeGroups}
+        availableFriends={acceptedFriends}
       />
     </AppShell>
   );

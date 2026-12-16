@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
-import { Home, ReceiptIndianRupee, Settings, Users } from 'lucide-react';
+import { Home, ReceiptIndianRupee, Settings, UserPlus, Users } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { Avatar, ThemeSwitch } from '../ui';
@@ -8,6 +8,7 @@ import { Avatar, ThemeSwitch } from '../ui';
 const NAV_ITEMS = [
   { to: '/dashboard', label: 'Dashboard', shortLabel: 'Home', Icon: Home },
   { to: '/groups', label: 'Groups', shortLabel: 'Groups', Icon: Users },
+  { to: '/friends', label: 'Friends', shortLabel: 'Friends', Icon: UserPlus },
   {
     to: '/settings',
     label: 'Profile & Settings',
@@ -19,6 +20,9 @@ const NAV_ITEMS = [
 function isNavActive(pathname: string, target: string): boolean {
   if (target === '/groups') {
     return pathname === '/groups' || pathname.startsWith('/groups/');
+  }
+  if (target === '/friends') {
+    return pathname === '/friends' || pathname.startsWith('/expenses/');
   }
   return pathname === target;
 }
@@ -157,7 +161,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         className="fixed inset-x-0 bottom-0 z-20 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 px-2 py-1.5 backdrop-blur-sm lg:hidden"
         style={{ paddingBottom: 'max(0.375rem, env(safe-area-inset-bottom))' }}
       >
-        <div className="mx-auto grid max-w-lg grid-cols-3 gap-1">
+        <div className="mx-auto grid max-w-lg grid-cols-4 gap-1">
           {NAV_ITEMS.map(({ to, shortLabel, Icon }) => {
             const active = isNavActive(location.pathname, to);
             return (

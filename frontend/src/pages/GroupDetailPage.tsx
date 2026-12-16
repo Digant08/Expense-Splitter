@@ -1,6 +1,11 @@
 import { useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import {
   Archive,
   ArchiveRestore,
@@ -11,6 +16,9 @@ import {
   Edit3,
   Link2,
   LogOut,
+  Plus,
+  ReceiptIndianRupee,
+  Search,
   Shield,
   ShieldOff,
   Trash2,
@@ -18,6 +26,8 @@ import {
 } from 'lucide-react';
 import { useForm, useWatch } from 'react-hook-form';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { ExpenseFormSheet } from '../components/expenses/ExpenseFormSheet';
+import { ExpenseRowCard } from '../components/expenses/ExpenseRowCard';
 import { BalanceLabel } from '../components/groups/BalanceLabel';
 import { AppShell } from '../components/layout/AppShell';
 import {
@@ -35,16 +45,22 @@ import {
   addGroupMember,
   archiveGroup,
   createGroupInvite,
+  deleteExpense,
+  fetchExpenses,
   fetchGroupDetail,
   leaveGroup,
   removeGroupMember,
+  restoreExpense,
   revokeGroupInvite,
   unarchiveGroup,
   updateGroup,
   updateGroupMemberRole,
+  type ExpenseCategoryDto,
+  type ExpenseSummaryDto,
   type GroupDetailDto,
   type GroupMemberDto,
 } from '../lib/api';
+import { EXPENSE_CATEGORIES } from '../lib/expenseCategories';
 import { formatINR, formatISTDateTime } from '../lib/format';
 import {
   GROUP_TYPE_LIST,
@@ -58,7 +74,7 @@ import {
   type GroupFormValues,
 } from '../lib/validation';
 
-type DetailTab = 'members' | 'invites' | 'overview';
+type DetailTab = 'expenses' | 'members' | 'invites' | 'overview';
 
 export function GroupDetailPage() {
   const { groupId = '' } = useParams<{ groupId: string }>();
@@ -67,7 +83,7 @@ export function GroupDetailPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
-  const [tab, setTab] = useState<DetailTab>('members');
+  const [tab, setTab] = useState<DetailTab>('expenses');
   const [editOpen, setEditOpen] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
   const [addMemberOpen, setAddMemberOpen] = useState(false);
@@ -79,6 +95,13 @@ export function GroupDetailPage() {
     null
   );
 
+  const [expenseSheetOpen, setExpenseSheetOpen] = useState(false);
+  const [editingExpense, setEditingExpense] = useState<ExpenseSummaryDto | null>(null);
+  const [expenseSearch, setExpenseSearch] = useState('');
+  const [expenseCategory, setExpenseCategory] = useState<ExpenseCategoryDto | ''>('');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+
   const groupQuery = useQuery({
     queryKey: ['group', groupId],
     queryFn: () => {
@@ -87,6 +110,35 @@ export function GroupDetailPage() {
     },
     enabled: Boolean(accessToken && groupId && !hasLeftGroup),
   });
+
+  const expensesQuery = useInfiniteQuery({
+    queryKey: [
+      'expenses',
+      'group',
+      groupId,
+      expenseSearch.trim(),
+      expenseCategory,
+      dateFrom,
+      dateTo,
+    ],
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) => {
+      if (!accessToken) throw new Error('Not authenticated');
+      return fetchExpenses(accessToken, {
+        groupId,
+        q: expenseSearch.trim() || undefined,
+        category: expenseCategory || undefined,
+        dateFrom: dateFrom || undefined,
+        dateTo: dateTo || undefined,
+        cursor: pageParam,
+        limit: 15,
+      });
+    },
+    getNextPageParam: (lastPage) => lastPage.next_cursor ?? undefined,
+    enabled: Boolean(accessToken && groupId && !hasLeftGroup),
+  });
+
+  const groupExpenses = expensesQuery.data?.pages.flatMap((p) => p.expenses) ?? [];
 
   const editForm = useForm<GroupFormValues>({
     resolver: zodResolver(groupFormSchema),
@@ -253,6 +305,52 @@ export function GroupDetailPage() {
     },
   });
 
+  const restoreExpenseMutation = useMutation({
+    mutationFn: (expenseId: string) => {
+      if (!accessToken) throw new Error('Not authenticated');
+      return restoreExpense(accessToken, expenseId);
+    },
+    onSuccess: async (restored) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['expenses'] }),
+        queryClient.invalidateQueries({ queryKey: ['group', groupId] }),
+        queryClient.invalidateQueries({ queryKey: ['groups'] }),
+      ]);
+      showToast({ message: `Restored "${restored.description}"`, tone: 'success' });
+    },
+    onError: (err) => {
+      showToast({
+        message: err instanceof Error ? err.message : 'Unable to restore expense.',
+        tone: 'danger',
+      });
+    },
+  });
+
+  const deleteExpenseMutation = useMutation({
+    mutationFn: (item: ExpenseSummaryDto) => {
+      if (!accessToken) throw new Error('Not authenticated');
+      return deleteExpense(accessToken, item.id);
+    },
+    onSuccess: async (deleted) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['expenses'] }),
+        queryClient.invalidateQueries({ queryKey: ['group', groupId] }),
+        queryClient.invalidateQueries({ queryKey: ['groups'] }),
+      ]);
+      showToast({
+        message: `Deleted "${deleted.description}"`,
+        actionLabel: 'Undo',
+        onAction: () => restoreExpenseMutation.mutate(deleted.id),
+      });
+    },
+    onError: (err) => {
+      showToast({
+        message: err instanceof Error ? err.message : 'Unable to delete expense.',
+        tone: 'danger',
+      });
+    },
+  });
+
   async function copyText(label: string, text: string) {
     try {
       await navigator.clipboard.writeText(text);
@@ -358,6 +456,20 @@ export function GroupDetailPage() {
                   </div>
 
                   <div className="flex flex-wrap gap-2">
+                    {!isArchived && (
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        leftIcon={<Plus className="h-3.5 w-3.5" aria-hidden="true" />}
+                        onClick={() => {
+                          setEditingExpense(null);
+                          setExpenseSheetOpen(true);
+                        }}
+                      >
+                        Add expense
+                      </Button>
+                    )}
+
                     {isAdmin && !isArchived && (
                       <Button
                         variant="secondary"
@@ -416,6 +528,7 @@ export function GroupDetailPage() {
                 >
                   {(
                     [
+                      ['expenses', `Expenses (${groupExpenses.length})`],
                       ['members', `Members (${group.members.length})`],
                       ['invites', `Invites (${group.invites.length})`],
                       ['overview', 'Overview'],
@@ -440,6 +553,166 @@ export function GroupDetailPage() {
                     );
                   })}
                 </div>
+
+                {tab === 'expenses' && (
+                  <div role="tabpanel" className="space-y-4">
+                    <Card padding="md" className="space-y-3">
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                        <Input
+                          label="Search expenses"
+                          placeholder="Search description or notes..."
+                          leftIcon={<Search className="h-4 w-4" aria-hidden="true" />}
+                          value={expenseSearch}
+                          onChange={(e) => setExpenseSearch(e.target.value)}
+                        />
+
+                        <div className="space-y-1.5">
+                          <label
+                            htmlFor="group-expense-category"
+                            className="block text-xs font-semibold text-[var(--text-muted)]"
+                          >
+                            Category
+                          </label>
+                          <select
+                            id="group-expense-category"
+                            value={expenseCategory}
+                            onChange={(e) =>
+                              setExpenseCategory(
+                                e.target.value as ExpenseCategoryDto | ''
+                              )
+                            }
+                            className="theme-focus min-h-[44px] w-full rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-raised)] px-3 text-sm text-[var(--text-primary)]"
+                          >
+                            <option value="">All categories</option>
+                            {EXPENSE_CATEGORIES.map((item) => (
+                              <option key={item.value} value={item.value}>
+                                {item.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <Input
+                          label="From date (IST)"
+                          type="date"
+                          value={dateFrom}
+                          onChange={(e) => setDateFrom(e.target.value)}
+                        />
+
+                        <Input
+                          label="To date (IST)"
+                          type="date"
+                          value={dateTo}
+                          onChange={(e) => setDateTo(e.target.value)}
+                        />
+                      </div>
+
+                      {(expenseSearch || expenseCategory || dateFrom || dateTo) && (
+                        <div className="flex justify-end">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => {
+                              setExpenseSearch('');
+                              setExpenseCategory('');
+                              setDateFrom('');
+                              setDateTo('');
+                            }}
+                          >
+                            Clear filters
+                          </Button>
+                        </div>
+                      )}
+                    </Card>
+
+                    {expensesQuery.isLoading ? (
+                      <div className="space-y-3">
+                        <SkeletonCard />
+                        <SkeletonCard />
+                      </div>
+                    ) : expensesQuery.error ? (
+                      <Card
+                        padding="lg"
+                        className="space-y-3 border-[var(--negative-fg)]/40"
+                      >
+                        <h2 className="font-display text-base font-bold text-[var(--negative-fg)]">
+                          Could not load group expenses
+                        </h2>
+                        <Button
+                          variant="secondary"
+                          onClick={() => void expensesQuery.refetch()}
+                        >
+                          Retry
+                        </Button>
+                      </Card>
+                    ) : groupExpenses.length === 0 ? (
+                      <Card padding="lg" className="space-y-3 text-center">
+                        <span className="mx-auto inline-flex h-12 w-12 items-center justify-center rounded-full bg-[var(--bg-raised)] text-[var(--text-muted)]">
+                          <ReceiptIndianRupee className="h-5 w-5" aria-hidden="true" />
+                        </span>
+                        <h2 className="font-display text-lg font-bold">
+                          {expenseSearch || expenseCategory || dateFrom || dateTo
+                            ? 'No matching expenses'
+                            : 'No expenses in this group yet'}
+                        </h2>
+                        <p className="mx-auto max-w-md text-sm text-[var(--text-muted)]">
+                          {expenseSearch || expenseCategory || dateFrom || dateTo
+                            ? 'Adjust your search or date filters to view earlier bills.'
+                            : 'Record who paid and split equally, by exact rupee amounts, percentages, or shares.'}
+                        </p>
+                        {!isArchived &&
+                          !expenseSearch &&
+                          !expenseCategory &&
+                          !dateFrom &&
+                          !dateTo && (
+                            <div className="pt-1">
+                              <Button
+                                variant="primary"
+                                onClick={() => {
+                                  setEditingExpense(null);
+                                  setExpenseSheetOpen(true);
+                                }}
+                              >
+                                Add expense
+                              </Button>
+                            </div>
+                          )}
+                      </Card>
+                    ) : (
+                      <div className="space-y-3">
+                        {groupExpenses.map((item) => (
+                          <ExpenseRowCard
+                            key={item.id}
+                            expense={item}
+                            currentUserId={profile?.id ?? ''}
+                            onEdit={(target) => {
+                              setEditingExpense(target);
+                              setExpenseSheetOpen(true);
+                            }}
+                            onDelete={(target) => deleteExpenseMutation.mutate(target)}
+                            deletingId={
+                              deleteExpenseMutation.isPending
+                                ? (deleteExpenseMutation.variables?.id ?? null)
+                                : null
+                            }
+                          />
+                        ))}
+
+                        {expensesQuery.hasNextPage && (
+                          <div className="flex justify-center pt-2">
+                            <Button
+                              variant="secondary"
+                              loading={expensesQuery.isFetchingNextPage}
+                              onClick={() => void expensesQuery.fetchNextPage()}
+                            >
+                              Load more expenses
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {tab === 'members' && (
                   <div role="tabpanel" className="space-y-4">
@@ -675,8 +948,7 @@ export function GroupDetailPage() {
                         {formatINR(group.total_spend_paise)}
                       </p>
                       <p className="text-xs text-[var(--text-muted)]">
-                        Expense tracking &amp; settle-up plans will populate live totals
-                        here.
+                        Computed dynamically from active expenses in integer paise.
                       </p>
                     </Card>
                     <Card padding="md" className="space-y-1.5">
@@ -851,7 +1123,15 @@ export function GroupDetailPage() {
                       </div>
                     )}
 
-                    {soleAdminBlocked ? (
+                    {group.my_net_paise !== 0 ? (
+                      <div
+                        role="alert"
+                        className="rounded-[var(--radius-control)] bg-[var(--negative-soft-bg)] px-3.5 py-3 text-xs font-semibold text-[var(--negative-soft-fg)]"
+                      >
+                        Your current balance is {formatINR(Math.abs(group.my_net_paise))}.
+                        Settle your balance to ₹0.00 before leaving this group.
+                      </div>
+                    ) : soleAdminBlocked ? (
                       <div
                         role="alert"
                         className="rounded-[var(--radius-control)] bg-[var(--amber-soft-bg)] px-3.5 py-3 text-xs font-semibold text-[var(--amber-soft-fg)]"
@@ -891,13 +1171,24 @@ export function GroupDetailPage() {
                 >
                   {confirmRemoveMember && (
                     <div className="space-y-4">
-                      <p className="text-sm text-[var(--text-muted)]">
-                        Remove{' '}
-                        <strong className="text-[var(--text-primary)]">
-                          {confirmRemoveMember.full_name}
-                        </strong>{' '}
-                        from {group.name}?
-                      </p>
+                      {confirmRemoveMember.net_paise !== 0 ? (
+                        <div
+                          role="alert"
+                          className="rounded-[var(--radius-control)] bg-[var(--negative-soft-bg)] px-3.5 py-3 text-xs font-semibold text-[var(--negative-soft-fg)]"
+                        >
+                          {confirmRemoveMember.full_name} has an unsettled balance of{' '}
+                          {formatINR(Math.abs(confirmRemoveMember.net_paise))}. Settle to
+                          ₹0.00 before removing.
+                        </div>
+                      ) : (
+                        <p className="text-sm text-[var(--text-muted)]">
+                          Remove{' '}
+                          <strong className="text-[var(--text-primary)]">
+                            {confirmRemoveMember.full_name}
+                          </strong>{' '}
+                          from {group.name}? Their balance is ₹0.00.
+                        </p>
+                      )}
                       <div className="flex justify-end gap-2">
                         <Button
                           variant="ghost"
@@ -907,6 +1198,7 @@ export function GroupDetailPage() {
                         </Button>
                         <Button
                           variant="danger"
+                          disabled={confirmRemoveMember.net_paise !== 0}
                           loading={removeMemberMutation.isPending}
                           onClick={() =>
                             removeMemberMutation.mutate(confirmRemoveMember.user_id)
@@ -918,6 +1210,23 @@ export function GroupDetailPage() {
                     </div>
                   )}
                 </Sheet>
+
+                <ExpenseFormSheet
+                  open={expenseSheetOpen}
+                  onClose={() => {
+                    setExpenseSheetOpen(false);
+                    setEditingExpense(null);
+                  }}
+                  expense={editingExpense}
+                  group={{
+                    id: group.id,
+                    name: group.name,
+                    members: group.members.map((m) => ({
+                      user_id: m.user_id,
+                      full_name: m.full_name,
+                    })),
+                  }}
+                />
               </>
             );
           })()
