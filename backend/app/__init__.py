@@ -1,0 +1,1 @@
+"""SplitIt FastAPI backend package."""

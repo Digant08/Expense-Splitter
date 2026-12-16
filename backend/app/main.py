@@ -1,0 +1,48 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.api.v1.health import router as health_router
+from app.core.config import get_settings
+from app.core.errors import register_exception_handlers
+from app.core.security import SecurityHeadersMiddleware
+from app.db.session import engine
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    """Manage async engine lifecycle cleanly on startup and shutdown."""
+    yield
+    await engine.dispose()
+
+
+def create_app() -> FastAPI:
+    """Build and configure the FastAPI application under /api/v1."""
+    settings = get_settings()
+    application = FastAPI(
+        title=settings.APP_NAME,
+        version=settings.APP_VERSION,
+        docs_url="/api/v1/docs",
+        redoc_url="/api/v1/redoc",
+        openapi_url="/api/v1/openapi.json",
+        lifespan=lifespan,
+    )
+
+    application.add_middleware(SecurityHeadersMiddleware, settings=settings)
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
+    )
+
+    register_exception_handlers(application)
+    application.include_router(health_router, prefix="/api/v1")
+
+    return application
+
+
+app = create_app()
